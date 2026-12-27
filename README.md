@@ -4,7 +4,7 @@ Uma carta em ASCII que abre, vira um lírio e depois um buquê. Tudo é desenhad
 
 ## Como ver
 
-Abra o `index.html` no navegador. Precisa de WebGL2, que existe em praticamente todo celular e computador atual. A fonte DM Mono vem do Google Fonts; sem internet, a página usa a monoespaçada do aparelho.
+Abra o `index.html` no navegador. Usa WebGL2; em navegador sem ele, aparece um lírio em ASCII parado com o texto da carta. A fonte DM Mono vem do Google Fonts; sem internet, a página usa a monoespaçada do aparelho.
 
 ## Como mexer nos textos
 
@@ -15,16 +15,18 @@ Tudo que se troca fica no objeto `PRESENTE`, no começo do script:
 | `carta` | Texto da carta. `\n` quebra a linha, e texto comprido diminui a letra sozinho |
 | `assina` | Nome no fim da carta (pode ficar vazio) |
 | `etiqueta` | Texto da etiqueta do buquê |
+| `verso` | Texto curto atrás da etiqueta: uma data, um apelido |
 | `mensagem` | Frase que aparece embaixo do buquê |
 | `petalas` | Texto que forma as pétalas e o envelope |
 | `cor` | `rosa`, `vermelha` ou `branca` |
 
 ## Controles
 
-- Toque: abre a carta e, no fim, solta pétalas
+- Toque: abre a carta, continua depois da leitura e, no fim, solta pétalas
 - Arrastar: gira o buquê
 - Pinça ou roda do mouse: aproxima
-- Teclado: setas giram, `+` e `-` aproximam, Enter ou espaço abre
+- Teclado: setas giram, `+` e `-` aproximam, Enter ou espaço vale como toque
+- `[ som ligado ]`: liga e desliga a caixinha de música
 
 ## Como funciona
 
@@ -33,5 +35,7 @@ Tudo que se troca fica no objeto `PRESENTE`, no começo do script:
 3. Embaixo dos caracteres há uma malha escura, que esconde o que está atrás.
 4. As letras da carta voam até a posição delas na primeira flor.
 5. Um brilho leve é somado no final.
+6. A música é uma melodia própria de 16 compassos, tocada nota a nota pelo navegador, sem arquivo de áudio.
+7. A página roda a no máximo 60 quadros por segundo, cai pra 30 quando ninguém mexe e ajusta a resolução ao aparelho.
 
-Para testar quadro a quadro, defina `window.FILMAR = true` antes de a página carregar e use `buque.step(dt)` e `buque.draw(t)`.
+Para testar quadro a quadro, defina `window.FILMAR = true` antes de a página carregar e use `buque.abrir()`, `buque.seguir()`, `buque.step(dt)` e `buque.draw(t)`.
