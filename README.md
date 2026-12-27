@@ -4,7 +4,9 @@ Uma carta em ASCII que abre, vira um lírio e depois um buquê. Tudo é desenhad
 
 ## Como ver
 
-Abra o `index.html` no navegador. Usa WebGL2; em navegador sem ele, aparece um lírio em ASCII parado com o texto da carta. A fonte DM Mono vem do Google Fonts; sem internet, a página usa a monoespaçada do aparelho.
+No ar: https://harleyzinn.github.io/lirios-para-ari/
+
+Ou abra o `index.html` no navegador. Usa WebGL2; em navegador sem ele, aparece um lírio em ASCII parado com o texto da carta. A fonte DM Mono vem do Google Fonts; sem internet, a página usa a monoespaçada do aparelho.
 
 ## Como mexer nos textos
 
