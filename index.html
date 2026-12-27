@@ -185,7 +185,13 @@ vec3 rose(float th,float x,float b){
   return mix(B,F,smoothstep(0.,.55,b));
 }
 float ez(float t){t=clamp(t,0.,1.);return t*t*(3.-2.*t);}
-float open(float th,vec3 S){float k=th<10.?.2*(1.-mod(floor(th),2.)):.22;return ez((uT-S.y)/3.4-k)*(1.+.02*sin(uT*.9+S.y*3.+floor(th)))*(S.z>90.?.07:1.);}
+float open(float th,vec3 S){
+  float g=floor(th),k=th<10.?.17*(1.-mod(g,2.))+.05*mod(g*2.+floor(S.y*3.),3.):.26,t=(uT-S.y)/(S.y<2.?3.1:2.5)-k;
+  return (ez(t)+.075*sin(clamp((t-.70)/.62,0.,1.)*PI))*(1.+.02*sin(uT*.9+S.y*3.+g))*(S.z>90.?.07:1.);
+}
+vec3 balanco(vec3 U,vec3 S){return normalize(U+uVe.w*vec3(sin(uT*1.15+S.y*5.),0,cos(uT*.93+S.y*3.)));}
+/* a ponta do cabo sobe do chão levando o botão */
+float ponta(){float x=clamp((uT+.45)/1.75,0.,1.);return mix(-1.46,2.26,1.-(1.-x)*(1.-x));}
 /* empurra pra dentro o que passaria pelo papel; na frente as pétalas caem por cima da borda */
 vec3 segura(vec3 p){
   float r=length(p.xz);if(r<.3||p.y<.05)return p;float c=p.z/r,k=(1.-c)*.5,h=mix(1.42,2.66,k);
@@ -193,16 +199,25 @@ vec3 segura(vec3 p){
   float m=mix(min(r,R),r,smoothstep(.55,.85,c));return vec3(p.x*m/r,p.y,p.z*m/r);
 }
 vec3 place(vec3 q,vec3 P,vec3 U,vec3 S){
+  U=balanco(U,S);float e,t=uT-S.y;
+  if(S.z<90.&&S.y<2.){float y=ponta();P+=vec3(.07*sin((2.2-y)*1.1),y-2.26,0);e=ez((uT-.30)/1.3);}
+  else if(S.y<2.){e=ez((uT-.75)/.9);P=mix(vec3(.05,1.5,0),P,ez((uT-.75)/.8));}
+  else{e=ez(t/1.05)+.08*sin(clamp((t-.75)/.7,0.,1.)*PI);float f=1.-ez(t/1.15);P-=U*f*.75;P.xz*=1.-.6*f;}
   float c=cos(S.z),s=sin(S.z);q.xz=mat2(c,-s,s,c)*q.xz;
   vec3 T=normalize(cross(U,vec3(0,.0001,1))),B=cross(T,U);
-  vec3 w=P+(T*q.x+U*q.y+B*q.z)*S.x*(S.y<2.?ez((uT+.7)/1.5):ez((uT-S.y)/1.4));return S.y<2.?w:segura(w);
+  vec3 w=P+(T*q.x+U*q.y+B*q.z)*S.x*e;return S.y<2.?w:segura(w);
 }
-vec3 turn(vec3 q,vec3 U,vec3 S){float c=cos(S.z),s=sin(S.z);q.xz=mat2(c,-s,s,c)*q.xz;vec3 T=normalize(cross(U,vec3(0,.0001,1))),B=cross(T,U);return T*q.x+U*q.y+B*q.z;}
+vec3 turn(vec3 q,vec3 U,vec3 S){U=balanco(U,S);float c=cos(S.z),s=sin(S.z);q.xz=mat2(c,-s,s,c)*q.xz;vec3 T=normalize(cross(U,vec3(0,.0001,1))),B=cross(T,U);return T*q.x+U*q.y+B*q.z;}
 `;
 const HEAD = `#version 300 es
 precision highp float;
 uniform float uT;uniform mat3 uR;uniform vec3 uC;uniform vec4 uP;uniform float uD,uPx;
-vec3 view(vec3 p){vec3 v=uR*(p-uC);v.z-=uD;return v;}
+/* uVe: torção de inércia, vento em x e z, balanço das flores */
+uniform vec4 uVe;
+vec3 view(vec3 p){
+  float y=max(0.,p.y+.3),T=uVe.x*y,c=cos(T),s=sin(T);p.xz=mat2(c,-s,s,c)*p.xz;p.x+=uVe.y*y*y;p.z+=uVe.z*y*y;
+  vec3 v=uR*(p-uC);v.z-=uD;return v;
+}
 vec4 proj(vec3 v){float n=.3,f=40.;return vec4(v.x*uP.x,v.y*uP.y-v.z*uP.z,v.z*(f+n)/(n-f)+2.*f*n/(n-f),-v.z);}
 const vec3 L=vec3(-.42,.74,.53);
 `;
@@ -246,10 +261,11 @@ void main(){
   c*=.94+.10*sin(uT*2.3+th*17.+x*40.);
   vC=c;vG=cell(a.z);vA=ez((uT-iS.y)/.7);
   if(iS.y<2.){
-    float id=mod(float(gl_VertexID)+uGh*3331.+iS.y*500.,9973.),h1=hh(id+1.),h2=hh(id+77.7),h3=hh(id+311.3),m=ez((uM-h3*1.1-(1.-h2)*.35)/1.5);
+    float id=mod(float(gl_VertexID)+uGh*3331.+iS.y*500.,9973.),h1=hh(id+1.),h2=hh(id+77.7),h3=hh(id+311.3),m=clamp((uM-h3*.8-(1.-h2)*.55)/1.95,0.,1.);
     vec3 s=vec3((h1-.5)*uL.x,(h2-.5)*uL.y+uL.z,uL.w);
-    float w=sin(PI*m),A=h1*6.28+uM*1.6;
-    v=mix(s,v,m)+w*vec3(cos(A)*.9,sin(A)*.7+.25,h2*1.2)*(.35+.9*h3);
+    float A=(h1-.5)*3.6+m*8.5+uM*.6,R=(1.45*(1.-m)*(1.-m)+.16)*(.55+.6*h3),y=mix(-1.25+2.9*h2,ponta()+.35*h3,ez(m*1.1));
+    vec3 H=view(vec3(sin(A)*R,y,cos(A)*R));
+    v=mix(mix(s,H,ez(m/.42)),v,ez((m-.56)/.44));m=ez(m);
     vC=mix(vec3(1.,.62,.70)*(.35+.65*h3),c,smoothstep(.4,1.,m));vA=smoothstep(0.,.04,m)*mix(.7,1.,m)*(uGh>0.?1.-smoothstep(.72,.98,m):1.);
   }
   if(iS.z>90.&&th>=10.)vA=0.;
@@ -264,15 +280,20 @@ void main(){float b=open(a.x,iS),s=abs(fract(a.x)-.5)*2.;vec3 v=view(place(rose(
 vC=mix(cD*.30,mix(cD,cK,.16)*.62,a.y*(1.-.4*s));if(iS.z>90.)vC=mix(vec3(.05,.12,.05),vC,a.y);else if(iS.z>49.)vC=mix(vec3(.09,.12,.05),vec3(.30,.13,.20),a.y);gl_Position=proj(v);}`,
 `#version 300 es
 precision mediump float;in vec3 vC;out vec4 o;void main(){o=vec4(vC,1);}`);
-/* papel, laço, folhas */
-const pStat = prog(HEAD + CELL + `
-layout(location=0) in vec3 a;layout(location=1) in vec3 n0;layout(location=2) in vec3 c;layout(location=3) in vec4 g;uniform float uX,uV;
+/* papel, laço, folhas. uDe: papel aberto, tamanho do laço, fitas ao vento, redemoinho */
+const DEF = `uniform vec4 uDe;uniform float uV;
+vec3 def(vec3 p){
+  p.xz*=1.-uV;p.y+=uV*.5;p.xz*=1.+uDe.x*smoothstep(-.1,1.7,p.y);p.y-=uDe.x*.45*smoothstep(0.,2.,p.y);
+  p=mix(vec3(0,0,.30),p,uDe.y);p.xz+=uDe.z*vec2(sin(uT*2.1+p.y*3.4),cos(uT*1.7+p.y*2.6))*(1.-smoothstep(-1.2,-.12,p.y));return p;
+}`;
+const pStat = prog(HEAD + CELL + DEF + `
+layout(location=0) in vec3 a;layout(location=1) in vec3 n0;layout(location=2) in vec3 c;layout(location=3) in vec4 g;uniform float uX;
 out vec3 vC;out float vA;flat out vec2 vG;
-void main(){float r=clamp((uT-g.z)/.6,0.,1.);r=r*r*(3.-2.*r);float h=fract(sin(dot(a.xy,vec2(12.9898,78.233)))*43758.5453),e=clamp(uX*1.7-h*.7,0.,1.);vec3 p=a+n0*(1.-r)*.35;p.xz*=1.-uV;p.y+=uV*.5;vec3 v=view(p),n=uR*n0;v+=vec3(cos(h*90.),sin(h*57.)+.5,h)*e*e*1.6;if(dot(n,v)>0.)n=-n;
+void main(){float r=clamp((uT-g.z)/.6,0.,1.);r=r*r*(3.-2.*r);float h=fract(sin(dot(a.xy,vec2(12.9898,78.233)))*43758.5453),e=clamp(uX*1.7-h*.7,0.,1.);vec3 v=view(def(a+n0*(1.-r)*.35)),n=uR*n0;float f=e*2.6;v+=uDe.w>.5?vec3(v.x*(cos(f)*(1.-.4*e)-1.),e*e*(.4+1.5*h),v.x*sin(f)*.8):vec3(cos(h*90.),sin(h*57.)+.5,h)*e*e*1.6;if(dot(n,v)>0.)n=-n;
 float d=.5+.5*dot(n,normalize(L));vec3 k=c*(g.w>.5?.75+.45*sin(uT*2.+a.x*31.+a.y*17.):.30+.98*d*d);
 vC=k;vA=r*(1.-e)*(1.-smoothstep(.6,1.,uV));vG=cell(g.x);v*=1.-.022/-v.z;gl_Position=proj(v);gl_PointSize=max(2.,g.y*uP.y*uPx/-v.z);}`, GLYPH);
-const pStatM = prog(HEAD + `
-layout(location=0) in vec3 a;layout(location=1) in vec4 c;uniform float uV;out vec4 vC;out vec2 vP;void main(){vC=c;vP=a.xy;vec3 p=a;p.xz*=1.-uV;p.y+=uV*.5;gl_Position=proj(view(p));}`,
+const pStatM = prog(HEAD + DEF + `
+layout(location=0) in vec3 a;layout(location=1) in vec4 c;out vec4 vC;out vec2 vP;void main(){vC=c;vP=a.xy;gl_Position=proj(view(def(a)));}`,
 `#version 300 es
 precision highp float;uniform float uT,uX,uV;in vec4 vC;in vec2 vP;out vec4 o;void main(){float h=fract(sin(dot(floor(vP*22.),vec2(12.9898,78.233)))*43758.5453);if(uT<vC.a+.35||uV>.8||h<uX*1.4)discard;o=vec4(vC.rgb,1);}`);
 /* pétalas soltas */
@@ -294,6 +315,15 @@ void main(){float d;vec3 v=petal(d);v*=1.-.02/-v.z;vC=mix(cD,mix(cK,cW,.05+.75*a
 gl_Position=vA<=0.?vec4(2,2,2,1):proj(v);gl_PointSize=max(2.,.044*(.8+.5*iA.w)*uP.y*uPx/-v.z);}`, GLYPH);
 const pPetM = prog(HEAD + PETV + `void main(){float d;vec3 v=petal(d);vC=mix(cD,cK,.15)*(.3+.5*d)*vA;gl_Position=vA<=.35?vec4(2,2,2,1):proj(v);}`, `#version 300 es
 precision mediump float;in vec3 vC;in float vA;out vec4 o;void main(){o=vec4(vC,1);}`);
+/* faíscas: <3 do selo, pólen, brilho do laço. nascimento negativo = poeira do fundo, que não acaba */
+const pFai = prog(HEAD + CELL + `
+layout(location=0) in vec4 iA;layout(location=1) in vec4 iB;layout(location=2) in vec4 iC;uniform float uNow;out vec3 vC;out float vA;flat out vec2 vG;
+void main(){
+  float t=uNow-iB.w,z;vec3 v;
+  if(iB.w<0.){z=8.+iA.z*9.;v=vec3((iA.x+.02*sin(uNow*.3+iA.x*40.))*z/uP.x,(fract(iA.y+uNow*iB.y)*2.3-1.15)*z/uP.y,-z);vA=(.10+.22*iB.x)*(.6+.4*sin(uNow*(.6+iB.x)+iA.x*60.));}
+  else{float d=2.4,V=1.5+.7*fract(iA.x*57.3+iB.x*13.);v=iA.xyz+iB.xyz*(1.-exp(-d*t))/d;v.y-=.30*t*t;vA=smoothstep(0.,.08,t)*(1.-smoothstep(V*.55,V,t));if(t>V)vA=0.;}
+  vC=iC.rgb;vG=cell(iA.w);gl_Position=vA<=.01?vec4(2,2,2,1):proj(v);gl_PointSize=max(2.,iC.w*uP.y*uPx/-v.z);
+}`, GLYPH);
 /* fundo, borrão, soma */
 const FS = `#version 300 es
 out vec2 q;void main(){q=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(q*2.-1.,0,1);}`;
@@ -318,8 +348,11 @@ function drawAtlas() {
   chars.forEach((c, i) => { const X = (i % 16) * 64 + 32, Y = floor(i / 16) * 64 + 32; x.save(); x.beginPath(); x.rect(X - 31, Y - 31, 62, 62); x.clip(); x.fillText(c, X, Y - (/[a-z]/.test(c) ? 3 : 0)); x.restore(); });
   tex(atlas, k, true);
 }
+/* a carta começa a se escrever em ESC, uma letra a cada PASSO */
+const ESC = 2.95, NL = [...(PRESENTE.carta + PRESENTE.assina).replace(/\s/g, '')].length, PASSO = min(.075, 6 / NL);
 /* carta: papel de caracteres apagados, texto datilografado aceso e um coração de @ */
-let eCarta, eTag, eTagV;
+let eCarta, eTag, eTagV, letras = [];
+const cuB = gl.createBuffer(); let vCur;
 const CREME = [1.18, 1.02, 1.0], APAGADO = mix3(C.deep, C.core, .34).map(v => v * .75 + .05);
 const quad = (x0, x1, y0, y1, c, t) => { for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y0], [x1, y1], [x0, y1]]) sm.push(x, y, -.004, ...c, t); };
 function buildCarta() {
@@ -329,7 +362,7 @@ function buildCarta() {
   let c = 14, L; const room = () => (L.length + (sig ? 1.5 : 0)) * 2 * 2.12 / c;
   for (; c < 70; c++) { L = wrap(c); if (L.every(l => l.length <= c) && room() < (c < 21 ? .95 : 1.62)) break; }
   const w = 2.12 / c, h = w * 2, H = room(), heart = H < 1.02, top = H / 2 - (heart ? .27 : 0);
-  const line = (l, X, Y) => { [...l].forEach((ch, i) => big.push([X + (i + .5) * w, Y, ch, w / .54])); skip.push([X - w * .6, X + (l.length + .6) * w, Y - h * .46, Y + h * .46]); };
+  const line = (l, X, Y) => { [...l].forEach((ch, i) => big.push([X + (i + .5) * w, Y, ch, w / .54])); skip.push([X - w * .6, X + (l.length + .6) * w, Y - h * .53, Y + h * .53]); };
   L.forEach((l, i) => line(l, -l.length * w / 2, top - (i + .5) * h)); if (sig) line(sig, 1.06 - sig.length * w, top - H + h * .5);
   const hy = (.9375 + top) / 2 - .02, inHeart = (X, Y) => { if (!heart) return 1; const a = abs(X) / .25, b = (Y - hy) / .25; return min(hypot(a - .48, b - .38) - .52, .8 * max(a - (b + 1.05) * .7, b - .45)); };
   for (let j = 0; j < NR; j++) for (let i = 0; i < NC; i++) {
@@ -338,12 +371,13 @@ function buildCarta() {
     else if (k < 0) dot([X, Y, .008], Z, mix3(C.core, C.rim, .25).map(v => v * 1.2), G(k < -.12 ? '@' : '#'), rh * 1.55, -9);
     else if (k > .16 && !skip.some(q => X > q[0] && X < q[1] && Y > q[2] && Y < q[3])) dot([X, Y, 0], Z, APAGADO, G(fundo[(i + j * 3) % fundo.length]), rh * 1.45, -9);
   }
-  big.forEach(b => dot([b[0], b[1], .008], Z, CREME, G(b[2]), b[3], -9));
+  letras = big.filter(b => b[2] !== ' '); letras.forEach((b, i) => dot([b[0], b[1], .008], Z, CREME, G(b[2]), b[3], ESC + i * PASSO));
   quad(-1.25, 1.25, -.9375, .9375, C.deep.map(v => v * .30), -9); eCarta = grupo();
+  gl.bindBuffer(gl.ARRAY_BUFFER, cuB); gl.bufferData(gl.ARRAY_BUFFER, 52, gl.DYNAMIC_DRAW); vCur = vao([[0, cuB, 3, 13, 0], [1, cuB, 3, 13, 3], [2, cuB, 3, 13, 6], [3, cuB, 4, 13, 9]]);
 }
 /* etiqueta: caixinha +----+ com o texto datilografado; o verso fica em branco */
 function buildTag() {
-  const tx = [...PRESENTE.etiqueta], n = tx.length, cols = n + 6, w = min(.098, 1.62 / cols), h = w * 1.22, sz = w / .56, Z = [0, 0, 1], T = 7.2, X = c => (c - 1.4) * w;
+  const tx = [...PRESENTE.etiqueta], n = tx.length, cols = n + 6, w = min(.098, 1.62 / cols), h = w * 1.22, sz = w / .56, Z = [0, 0, 1], T = 7.45, X = c => (c - 1.4) * w;
   for (const front of [true, false]) {
     for (let c = 0; c < cols; c++) for (const y of [-2, 2]) dot([X(c), y * h, 0], Z, CREME, G(c && c < cols - 1 ? '-' : '+'), sz, T + c * .02);
     for (const c of [0, cols - 1]) for (const y of [-1, 0, 1]) dot([X(c), y * h, 0], Z, CREME, G('|'), sz, T + c * .02);
@@ -368,11 +402,11 @@ const buf = (d, use = gl.STATIC_DRAW) => { const b = gl.createBuffer(); gl.bindB
 const vao = list => { const v = gl.createVertexArray(); gl.bindVertexArray(v); for (const [loc, b, n, st, off, div] of list) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, st * 4, off * 4); if (div) gl.vertexAttribDivisor(loc, div); } return v; };
 
 /* os lírios do buquê: posição, direção, tamanho, hora de abrir, giro (100+ = botão fechado) */
-const flores = [{p:[0,2.24,.02], u:[0,.80,.62], s:.98, d:1.0, r:1.045}, {p:[.44,2.08,.10], u:[.60,1,.22], s:.60, d:1.2, r:100}];
+const flores = [{p:[0,2.24,.02], u:[0,.80,.62], s:.98, d:1.55, r:1.045}, {p:[.44,2.08,.10], u:[.60,1,.22], s:.60, d:1.7, r:100}];
 for (let i = 0; i < 5; i++) { /* giro 50+ = lírio branco */
   const a = i * TAU / 5 + .74, k = (1 - cos(a)) / 2, t = 1.0 - .36 * k, q = .68 - .16 * k;
-  flores.push({p:[sin(a)*q, 1.72 + .30 * k, cos(a)*q], u:[sin(a)*sin(t), cos(t), cos(a)*sin(t)], s:1.12 - .12 * k, d:5 + i * .17, r:(i % 2 || i === 4 ? 0 : 50.27) + i * 1.3 + .52}); }
-for (const [i, a] of [.12, 2.1, 3.4, 4.75].entries()) { const t = .62; flores.push({p:[sin(a)*.80, 2.02, cos(a)*.80], u:[sin(a)*sin(t), cos(t), cos(a)*sin(t)], s:.52 + .05 * (i % 2), d:5.8 + i * .12, r:100 + i}); }
+  flores.push({p:[sin(a)*q, 1.72 + .30 * k, cos(a)*q], u:[sin(a)*sin(t), cos(t), cos(a)*sin(t)], s:1.12 - .12 * k, d:5.35 + i * .19, r:(i % 2 || i === 4 ? 0 : 50.27) + i * 1.3 + .52}); }
+for (const [i, a] of [.12, 2.1, 3.4, 4.75].entries()) { const t = .62; flores.push({p:[sin(a)*.80, 2.02, cos(a)*.80], u:[sin(a)*sin(t), cos(t), cos(a)*sin(t)], s:.52 + .05 * (i % 2), d:6.2 + i * .13, r:100 + i}); }
 const iBuf = buf(new Float32Array(flores.flatMap(r => [...r.p, ...nor(r.u), r.s, r.d, r.r])));
 
 const rp = []; let gi = 0; const let1 = () => G(PET[gi++ % PET.length]);
@@ -421,9 +455,9 @@ const eFlap = grupo();
 const half = s => { surf((u, v) => { const a = u * PI, r = v * .024; return [s * r * 16 * pow(sin(a), 3), r * (13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a)) - .13, .15 + .17 * pow(max(0, 1 - v * v), .5)]; }, {row:.050, ch:.036, text:PET, col:(u, v) => mix3(C.core, [1, .5, .55], .1).map(c => c * (.95 + .3 * v)), at:no, nu:18, nv:9, dark:.12, size:1.5}); return grupo(); };
 const seal = [half(-1), half(1)];
 /* cabo e folhas do lírio sozinho */
-const stemX = y => .07 * sin((2.2 - y) * 1.1);
-surf((u, v) => { const a = u * TAU, y = 2.26 - 3.72 * v, r = .050 - .012 * exp(-v * 30); return [stemX(y) + r * sin(a), y, r * cos(a)]; }, {row:.045, ch:.03, text:'{}', col:() => [.16, .55, .32], at:(u, v) => .1 + .8 * v, nu:8, nv:40, dark:.25});
-surf((u, v) => { const a = u * TAU, p = mix3([stemX(1.5), 1.5, 0], [.44, 2.10, .10], v), r = .026; return [p[0] + .10 * sin(PI * v) + r * sin(a), p[1] - .06 * sin(PI * v), p[2] + r * cos(a)]; }, {row:.04, ch:.03, text:'{}', col:() => [.22, .62, .34], at:(u, v) => .5 + .5 * v, nu:6, nv:12, dark:.25});
+const stemX = y => .07 * sin((2.2 - y) * 1.1), chega = y => 1.75 * (1 - pow(max(0, 1 - (y + 1.46) / 3.72), .5)) - .45; /* quando a ponta passa por y */
+surf((u, v) => { const a = u * TAU, y = 2.26 - 3.72 * v, r = .050 - .012 * exp(-v * 30); return [stemX(y) + r * sin(a), y, r * cos(a)]; }, {row:.045, ch:.03, text:'{}', col:() => [.16, .55, .32], at:(u, v) => chega(2.26 - 3.72 * v) - .33, nu:8, nv:60, dark:.25});
+surf((u, v) => { const a = u * TAU, p = mix3([stemX(1.5), 1.5, 0], [.44, 2.10, .10], v), r = .026; return [p[0] + .10 * sin(PI * v) + r * sin(a), p[1] - .06 * sin(PI * v), p[2] + r * cos(a)]; }, {row:.04, ch:.03, text:'{}', col:() => [.22, .62, .34], at:(u, v) => .42 + .6 * v, nu:6, nv:12, dark:.25});
 const eStem = grupo();
 /* folha de lírio: comprida, sobe e cai na ponta */
 const segura = p => {
@@ -434,7 +468,7 @@ const segura = p => {
 const folha = (B, a, Lf, Wf, sobe, cai, t, luz = 1) => { const o = [sin(a), 0, cos(a)], sd2 = [cos(a), 0, -sin(a)];
   surf((u, v) => { const w = Wf * pow(sin(PI * pow(v * .96 + .03, .7)), .8), k = (u - .5) * 2, p = add(add(B, o, Lf * v * (1 - .12 * v)), sd2, k * w); p[1] += Lf * (sobe * v - cai * v * v) + .30 * abs(k) * w; p[2] += .02 * abs(k); return t > 4 ? segura(p) : p; },
     {row:.042, ch:.029, text:'{}', col:(u, v) => mix3([.06, .36, .20], [.40, .86, .50], abs(u - .5) < .12 ? .9 : .15 + .7 * abs(u - .5)).map(c => c * luz), at:(u, v) => t + v * .6, nu:6, nv:14, dark:.22}); };
-for (let i = 0; i < 9; i++) { const y = 1.42 - i * .24, a = 1.75 + i * 2.62 + .5 * sin(i * 2); folha([stemX(y), y, 0], a, .86 - .03 * i, .085, .95, .85, .45 + i * .07); }
+for (let i = 0; i < 9; i++) { const y = 1.42 - i * .24, a = 1.75 + i * 2.62 + .5 * sin(i * 2); folha([stemX(y), y, 0], a, .86 - .03 * i, .085, .95, .85, chega(y) + .02); }
 const eLeaf = grupo();
 /* papel: aberto na frente, alto atrás */
 const paper = (H0, H1, R0, R1, folds, ph) => (u, v) => {
@@ -443,10 +477,11 @@ const paper = (H0, H1, R0, R1, folds, ph) => (u, v) => {
   return [r * sin(a), v * h + .1 * v * v * v * cos(folds * a + ph + .8), r * cos(a)];
 };
 const paperCol = (k, fo, ph) => (u, v) => mix3(C.paper, [1, .62, .74], .02 + .22 * v * v).map(c => c * 1.35 * k * (.78 + .22 * sin(fo * (u - .5) * TAU + ph)));
-surf(paper(1.42, 2.66, 1.56, 1.84, 11, 0), {row:.052, ch:.036, dark:.12, text:'/:', col:paperCol(.78, 11, 0), at:(u, v) => 5.0 + v * 1.1, nu:132, nv:14});
-surf(paper(1.22, 2.30, 1.60, 1.98, 9, 2), {row:.052, ch:.036, dark:.14, text:'\\/|', col:paperCol(1, 9, 2), at:(u, v) => 5.3 + v * 1.1, nu:126, nv:14});
+surf(paper(1.42, 2.66, 1.56, 1.84, 11, 0), {row:.052, ch:.036, dark:.12, text:'/:', col:paperCol(.78, 11, 0), at:(u, v) => 4.9 + v * .8, nu:132, nv:14});
+surf(paper(1.22, 2.30, 1.60, 1.98, 9, 2), {row:.052, ch:.036, dark:.14, text:'\\/|', col:paperCol(1, 9, 2), at:(u, v) => 5.1 + v * .8, nu:126, nv:14});
 surf((u, v) => { const a = (u - .5) * TAU, r = .16 + .43 * pow(v, .85) + .05 * v * sin(10 * a); return [r * sin(a), -v * 1.02 - .05 * v * cos(10 * a), r * cos(a)]; },
-  {row:.052, ch:.036, dark:.12, text:'|:', col:paperCol(.9, 10, 0), at:(u, v) => 5.5 + v * .6, nu:110, nv:8});
+  {row:.052, ch:.036, dark:.12, text:'|:', col:paperCol(.9, 10, 0), at:(u, v) => 5.3 + v * .6, nu:110, nv:8});
+const ePapel = grupo();
 /* cabinhos */
 for (let i = 0; i < 13; i++) { const a = i * 2.4, r = .1 + .26 * ((i * .37) % 1); for (let y = -.75; y > -1.38 - .12 * ((i * .61) % 1); y -= .035) for (const o of [-.016, .016]) dot([sin(a) * r * (1 + (-y - .75) * .5) + o, y, cos(a) * r * (1 + (-y - .75) * .5)], [sin(a), .2, cos(a)], [.16, .52, .30], G('|'), .06, 4.9 + rnd() * .5); }
 /* folhas */
@@ -460,19 +495,20 @@ for (let n = 0, tries = 0; n < 84 && tries < 4000; tries++) {
   for (let i = 0; i < 9; i++) { const o = [rnd() - .5, rnd() - .5, rnd() - .5]; dot(add(p, o, .17), d, [1, .93, .95].map(v => v * .8), G(i % 3 ? '*' : '+'), .062, T, 1); }
   for (let k = .72; k < 1; k += .03) dot(add([0, 1.72, 0], d, R * k), d, [.20, .5, .33], G('.'), .05, T - .3);
 }
+const eMato = grupo();
 /* laço */
 const satin = (u, v) => [1.35, 1.10, 1.10].map(c => c * (.72 + .28 * sin(PI * v)));
 const loopC = (u, v) => [1.35, 1.10, 1.10].map(c => c * (.42 + .58 * sin(PI * u)) * (u > .5 ? .62 : 1) * (.80 + .2 * sin(PI * v * 3)));
-const bowAt = () => 6.5;
+const bowAt = () => 6.7;
 for (const s of [-1, 1]) {
   surf((u, v) => { const q = sin(PI * u), w = .06 + .17 * pow(q, .7), k = v - .5; return [s * (.05 + .74 * pow(q, .85) + k * .10 * q - k * k * .62 * pow(q, 3)), .22 * pow(q, 1.2) - .10 * cos(PI * u) * q + k * 2 * w, .29 + .20 * cos(PI * u) + .05 * q]; },
-    {row:.036, ch:.028, text:'%x', col:loopC, at:u => 6.4 + .5 * u, nu:30, nv:4, dark:.13});
+    {row:.036, ch:.028, text:'%x', col:loopC, at:u => 6.7 + .12 * sin(PI * u), nu:30, nv:4, dark:.13});
   surf((u, v) => { const w = .045 + .085 * min(1, v * 3), k = 2 * u - 1; return [s * (.05 + .36 * v + .05 * sin(5 * v)) + k * w, -.03 - v * (1.22 - .13 * (1 - abs(k)) + (s > 0 ? -.12 : .04)), .30 + .42 * pow(v, .8) + .05 * sin(v * 7 + s)]; },
-    {row:.036, ch:.028, text:'x%', col:satin, at:(u, v) => 6.7 + .5 * v, nu:6, nv:26, dark:.13});
+    {row:.036, ch:.028, text:'x%', col:satin, at:(u, v) => 6.75 + .4 * v, nu:6, nv:26, dark:.13});
 }
 surf((u, v) => { const a = (u - .5) * PI * 1.3, b = (v - .5) * PI * .96; return [.12 * sin(a) * cos(b), .15 * sin(b), .33 + .14 * cos(a) * cos(b)]; }, {row:.034, ch:.027, text:'%', col:satin, at:bowAt, nu:12, nv:8, dark:.13});
 
-const eBuq = grupo();
+const eLaco = grupo();
 
 /* pétalas soltas */
 const pp = [], pm = [];
@@ -487,15 +523,27 @@ function burst(n = 18) {
   for (let i = 0; i < n; i++) { const a = rnd() * TAU, k = AMB + slot++ % POOL; pd.set([sin(a) * .7, 1.1 + rnd() * .5, .5 + cos(a) * .5, rnd(), sin(a) * (1 + rnd() * 1.4), 1 + rnd() * 1.5, cos(a) * .9 + .5, now], k * 8); }
   gl.bindBuffer(gl.ARRAY_BUFFER, pdB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pd);
 }
+/* faíscas */
+const PO = 70, FA = 260, fd = new Float32Array((PO + FA) * 12); let fi = 0;
+for (let i = 0; i < PO + FA; i++) fd.set(i < PO ? [rnd() * 2.2 - 1.1, rnd(), rnd(), G('.*+.'[i % 4]), rnd(), -(.006 + .012 * rnd()), 0, -1, ...mix3(C.out, C.rim, rnd()), .10] : [0, 0, 0, 0, 0, 0, 0, 1e6, 1, 1, 1, 0], i * 12);
+const fdB = buf(fd, gl.DYNAMIC_DRAW), vFai = vao([[0, fdB, 4, 12, 0], [1, fdB, 4, 12, 4], [2, fdB, 4, 12, 8]]);
+/* solta n textos curtos de um ponto (em coordenadas da câmera) */
+function faisca(n, o, {forca = 1.6, sobe = .8, cor = C.rim, tam = .12, txt = ['.'], raio = .1}) {
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * TAU, f = forca * (.35 + .65 * rnd()), v = [cos(a) * f, sin(a) * f * .8 + sobe * rnd(), rnd() * f * .8], rr = raio * pow(rnd(), .5), p = [o[0] + cos(a) * rr, o[1] + sin(a) * rr, o[2]], c = cor.map(x => x * (.75 + .35 * rnd())), T = tam * (.75 + .5 * rnd());
+    [...txt[floor(rnd() * txt.length)]].forEach((ch, j) => { fd.set([p[0] + j * T * .5, p[1], p[2], G(ch), ...v, now, ...c, T], (PO + fi++ % FA) * 12); });
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, fdB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, fd); faiscas = now + 2.4;
+}
 /* etiqueta e cordão */
 const NS = 16, stB = buf(new Float32Array(NS * 13), gl.DYNAMIC_DRAW), vStr = vao([[0, stB, 3, 13, 0], [1, stB, 3, 13, 3], [2, stB, 3, 13, 6], [3, stB, 4, 13, 9]]);
 const mul = (A, B) => { const o = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o.push(A[j] * B[i*3] + A[j+3] * B[i*3+1] + A[j+6] * B[i*3+2]); return o; };
 const Rx = a => [1, 0, 0, 0, cos(a), sin(a), 0, -sin(a), cos(a)], Ry = a => [cos(a), 0, -sin(a), 0, 1, 0, sin(a), 0, cos(a)], Rz = a => [cos(a), sin(a), 0, -sin(a), cos(a), 0, 0, 0, 1];
 const inv = (M, v) => [M[0]*v[0]+M[1]*v[1]+M[2]*v[2], M[3]*v[0]+M[4]*v[1]+M[5]*v[2], M[6]*v[0]+M[7]*v[1]+M[8]*v[2]];
-function hang(t) {
-  const sw = (calm ? 0 : .05 * sin(t * 1.5)) + .5 * exp(-max(0, t - 7.3) * 1.3) * cos(max(0, t - 7.3) * 5);
-  const K = [.06, -.05, .47], A = -.95 + sw, h = add(K, [cos(A) * .44, sin(A) * .44, .22]), s = [];
-  for (let i = 0; i < NS; i++) { const k = i / (NS - 1), p = mix3(K, h, k); p[1] -= .05 * sin(PI * k); p[2] += .03; s.push(...p, 0, 0, 1, 1, .85, .82, G('.'), .07, 7.1, 0); }
+let tagA = 0, tagV = 0, giro = 0, giroV = 0, faiscas = -1, acende = 0, some = 0;
+function hang() {
+  const sw = tagA, K = [.06, -.05, .47], A = -.95 + sw, h = add(K, [cos(A) * .44, sin(A) * .44, .22]), s = [];
+  for (let i = 0; i < NS; i++) { const k = i / (NS - 1), p = mix3(K, h, k); p[1] -= .05 * sin(PI * k); p[2] += .03; s.push(...p, 0, 0, 1, 1, .85, .82, G('.'), .07, TG - .4, 0); }
   gl.bindBuffer(gl.ARRAY_BUFFER, stB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array(s));
   return {h, B: mul(Rz(-.30 + sw * 1.1), Rx(-.12))};
 }
@@ -520,58 +568,76 @@ function size() {
 
 /* ───────── desenho ───────── */
 /* ev: segundos desde o toque. a carta espera em Th até ela tocar de novo; em Td se desfaz; em U0 começa a flor */
-const Th = 3.7, Td = 4.0, U0 = Td + .9;
+const Th = max(3.7, ESC + NL * PASSO + .55), Td = Th + .42, U0 = Td + .9, TG = 7.6;
 let now = 0, ev = 0, going = false, seguiu = false, soltas = -1, yaw = 0, vel = 0, pit = 0, zoom = 1, zt = 1, held = false, idle = 0;
 const vEmpty = gl.createVertexArray();
+/* ângulo da câmera: chega de lado na flor e dá uma volta inteira enquanto o buquê se monta */
+const rumo = t => mix(-1.15, 0, ease((t + .3) / 4.6)) - (calm ? 0 : TAU * ease((t - 5.0) / 3.5));
+/* solta: vai de 0 a 1, passa do ponto e volta */
+const mola = (x, a = 4, f = 7) => x <= 0 ? 0 : 1 - exp(-a * x) * cos(f * x), volta = (x, k = 1.2) => { x = min(1, max(0, x)) - 1; return 1 + (k + 1) * x * x * x + k * x * x; };
+const batida = x => { x = x % 1.25; return exp(-pow((x - .10) / .06, 2)) + .6 * exp(-pow((x - .34) / .07, 2)); };
+let cena = null;
 function draw(t) {
-  size(); const tag = hang(t - .8);
-  const as = W / H, f = 1 / Math.tan(.25), into = ease((t - 2.5) / 2.2), pull = ease((t - 5.3) / 3.2), tb = t - .8, off = min(.26, 118 * q / H);
+  size(); const tag = hang();
+  const as = W / H, f = 1 / Math.tan(.25), into = ease((t - 2.0) / 2.6), pull = ease((t - 5.0) / 3.3), tb = t - .8, off = min(.26, 118 * q / H);
   const solo = max(2.75 * f, 1.35 * f / as), near = max(5.2, 1.25 * f / as), far = max(2.52 * f / (1 - off), 2.12 * f / as);
   const z = ease((zoom - 1) / 2.4), D = mix(mix(solo, near, into), far, pull) / zoom, cy = mix(mix(.90, 2.72, into), mix(.98, 2.3, z), pull);
-  const P = mix(mix(.30, .92, into), .40, pull) + pit, Y = yaw + mix(-.5, 0, ease((t - 1) / 7));
+  const P = mix(mix(.30, .92, into), .40, pull) + pit, Y = yaw + rumo(t);
   const c = cos(P), s = sin(P), a = cos(Y), b = sin(Y);
   const R = [a, s * b, -c * b, 0, c, s, b, -s * a, c * a];
   const oy = off * mix(.25, .92, pull);
-  const cam = {R, C:[0, cy, 0], D, T:t, X:0, V:0};
+  const vivo = calm ? 0 : 1, vento = [giro, vivo * (.010 * sin(now * .8) + .005 * sin(now * 1.9)), vivo * .008 * sin(now * .63 + 1), vivo * .045];
+  const cam = {R, C:[0, cy, 0], D, T:t, X:0, V:0, B:vento};
+  cena = {R, C:cam.C, D};
   const on = (o, m = cam) => {
     gl.useProgram(o.p); const U = o.U;
-    U.uT && gl.uniform1f(U.uT, m.T); U.uR && gl.uniformMatrix3fv(U.uR, false, m.R); U.uC && gl.uniform3fv(U.uC, m.C); U.uX && gl.uniform1f(U.uX, m.X); U.uV && gl.uniform1f(U.uV, m.V); U.uP && gl.uniform4f(U.uP, f / as, f, oy, 0);
+    U.uT && gl.uniform1f(U.uT, m.T); U.uR && gl.uniformMatrix3fv(U.uR, false, m.R); U.uC && gl.uniform3fv(U.uC, m.C); U.uX && gl.uniform1f(U.uX, m.X); U.uV && gl.uniform1f(U.uV, m.V); U.uP && gl.uniform4f(U.uP, f / as, f, oy, 0); U.uVe && gl.uniform4f(U.uVe, ...(m.B || [0, 0, 0, 0])); U.uDe && gl.uniform4f(U.uDe, ...(m.F || [0, 1, 0, 0]));
     U.uD && gl.uniform1f(U.uD, m.D); U.uPx && gl.uniform1f(U.uPx, H / 2); U.uNow && gl.uniform1f(U.uNow, now); U.uA && gl.uniform1i(U.uA, 0);
     U.cD && gl.uniform3fv(U.cD, C.deep); U.cK && gl.uniform3fv(U.cK, C.core); U.cO && gl.uniform3fv(U.cO, C.out); U.cW && gl.uniform3fv(U.cW, C.rim); return U;
   };
   const full = (fb, w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h); gl.bindVertexArray(vEmpty); };
   full(F[0].f, W, H); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clear(gl.DEPTH_BUFFER_BIT);
   let U = on(pBg); gl.uniform3fv(U.cB, C.bg); gl.uniform1f(U.uAs, as); gl.uniform1f(U.uY, .5 + oy / 2 + .06); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const pontos = (i, n) => { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlas); on(pFai); gl.bindVertexArray(vFai); gl.drawArrays(gl.POINTS, i, n); gl.disable(gl.BLEND); };
+  pontos(0, PO);
   /* envelope e carta: posição de cada parte */
   const parts = [], X = min(1, max(0, (ev - Td) / 1.5)), E = ev < Td + 1.6;
-  const De = max(1.86 * f / as, 2.5 * f), Dl = max(1.50 * f / as, 1.75 * f), up1 = ease((ev - 1.25) / 1.0), go = ease((ev - 2.15) / 1.1);
-  const ly = mix(mix(-.02, 1.95, up1), .30, go), lz = -mix(De, Dl, go), LW = 1.25, LH = .9375;
+  const De = max(1.86 * f / as, 2.5 * f) * (going ? 1 + .07 * sin(PI * min(1, ev / .34)) : 1), Dl = max(1.50 * f / as, 1.75 * f), up1 = volta((ev - 1.30) / .85, .9), go = ease((ev - 2.05) / 1.0), treme = ev > Th ? min(1, (ev - Th) / .42) : 0;
+  const ly = mix(mix(-.02, 1.95, up1), .30, go), lz = -mix(De, Dl, go), LW = 1.25, LH = .9375, solto = ease((ev - Td) / 1.5);
   if (E) {
     const w = calm ? 0 : 1, st = going ? 1 - ease(ev / .7) : 1, ry = (.10 * sin(now * .8) * w + .35 * sin(yaw)) * st, rx = (.05 * sin(now * 1.1 + 1) * w + pit * .5) * st, dy = .06 * sin(now * 1.3) * w - .55 * up1 - .75 * go;
     const RE = mul(Rx(rx), Ry(ry));
-    const put = (g, L, h, sh, X2) => { const M = mul(RE, L), W = inv(M, [0, dy, 0]), H2 = inv(L, add(h, sh)); parts.push([g, {R:M, C:sub(sub(h, H2), W), D:De, T:99, X:X2, V:0}]); };
-    const I = Rz(0), O = [0, 0, 0], fl = ease((ev - .65) / .9) * PI * 1.05, br = ease((ev - .12) / .8);
+    const put = (g, L, h, sh, X2, k = 1, w = 1) => { const M = mul(RE, L), W = inv(M, [0, dy, 0]), H2 = inv(L, add(h, sh)); parts.push([g, {R:M.map(v => v * k), C:sub(sub(h, H2.map(v => v / k)), W.map(v => v / k)), D:De, T:99, X:X2, V:0, F:[0, 1, 0, w]}]); };
+    cena.De = De; cena.dy = dy;
+    const I = Rz(0), O = [0, 0, 0], fl = volta((ev - .78) / .8, .8) * PI * 1.04 * (ev > .78 ? 1 : 0), br = max(0, (ev - .42) / .85), nervo = going ? min(1, ev / .4) : 0;
     put(eBack, I, O, O, X); put(eFront, I, O, O, X); put(eFlap, Rx(-fl), [0, EH, 0], O, X);
-    if (ev > 1.2) { const Q = Rz(.10 * sin(up1 * PI) - .02 * go); parts.push([eCarta, {R:Q, C:inv(Q, [0, -ly, 0]), D:-lz + .012 * (1 - go), T:99, X, V:0}]); }
-    if (br < 1) seal.forEach((g, i) => { const s = i ? 1 : -1; put(g, Rz(-s * br * .7), [0, -.15, 0], [s * br * .55, -br * br * .5, br * .3], max(0, br * 1.6 - .6)); });
+    if (ev > 1.2) { const Q = Rz(.10 * sin(min(1, up1) * PI) - .02 * go); const k = 1 - .05 * treme + .02 * sin(PI * min(1, max(0, (ev - 3.0) / .5))), jx = treme * .018 * sin(ev * 71), jy = treme * .014 * sin(ev * 93); parts.push([eCarta, {R:Q.map(v => v * k), C:inv(Q, [-jx, -ly - jy, 0]).map(v => v / k), D:-lz + .012 * (1 - go), T:ev, X, V:0, F:[0, 1, 0, 1]}]); }
+    if (br < 1) seal.forEach((g, i) => { const s = i ? 1 : -1; put(g, Rz(br > 0 ? -s * br * 1.5 : .10 * nervo * sin(ev * 60)), [0, -.15, 0], [s * br * .85, .35 * br - 1.7 * br * br, br * .35], max(0, br * 1.5 - .55), 1 + (br > 0 ? 0 : .07 * (going ? 1.6 * nervo : vivo * batida(now))), 0); });
   }
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
-  const V = ease((t - 5.2) / 1.1);
-  if (t > -.8) { on(pRoseM); gl.bindVertexArray(vRoseM); gl.drawElementsInstanced(gl.TRIANGLES, ri.length, gl.UNSIGNED_SHORT, 0, t > 4.9 ? flores.length : 2); parts.push([eStem, cam], [eLeaf, {...cam, V}]); if (t > 4.9) parts.push([eBuq, {...cam, T:tb}]); if (tb > 7.1) { const M = mul(R, tag.B); parts.push([M[8] > 0 ? eTag : eTagV, {...cam, R:M, C:inv(tag.B, sub(cam.C, tag.h)), T:tb}]); } }
+  const V = ease((t - 5.0) / 1.0);
+  if (t > -.8) { on(pRoseM); gl.bindVertexArray(vRoseM); gl.drawElementsInstanced(gl.TRIANGLES, ri.length, gl.UNSIGNED_SHORT, 0, t > 4.9 ? flores.length : 2); parts.push([eStem, cam], [eLeaf, {...cam, V}]); if (t > 4.9) { const x = max(0, tb - 5.15), lx = tb - 6.95; parts.push([eMato, {...cam, T:tb}], [ePapel, {...cam, T:tb, F:[calm ? 0 : .62 * exp(-2.3 * x) * cos(2.6 * x), 1, 0, 0]}]); if (lx > 0) parts.push([eLaco, {...cam, L:1, T:tb + .1, F:[0, calm ? 1 : mola(lx, 4.2, 8), vivo * (.03 + min(.10, abs(giroV) * .05)), 0]}]); } if (tb > TG - .3) { const M = mul(R, tag.B); parts.push([M[8] > 0 ? eTag : eTagV, {...cam, R:M, C:inv(tag.B, sub(cam.C, tag.h)), T:tb, B:null}]); } }
   for (const [g, m] of parts) { on(pStatM, m); gl.bindVertexArray(g.vm); gl.drawArrays(gl.TRIANGLES, 0, g.nm); }
   on(pPetM); gl.bindVertexArray(vPetM); gl.drawArraysInstanced(gl.TRIANGLES, 0, pm.length / 3, now < soltas ? AMB + POOL : AMB);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.activeTexture(gl.TEXTURE0);
   gl.depthMask(false); gl.bindTexture(gl.TEXTURE_2D, atlas);
-  for (const [g, m] of parts) { on(pStat, m); gl.bindVertexArray(g.v); gl.drawArrays(gl.POINTS, 0, g.n); }
-  if (ev > Td) { U = on(pRose); gl.uniform1f(U.uM, ev - Td); gl.uniform4f(U.uL, LW * 2, LH * 2, ly, lz); gl.bindVertexArray(vRose); for (let g = ev < Td + 3.6 ? 4 : 0; g >= 0; g--) { gl.uniform1f(U.uGh, g); gl.drawArraysInstanced(gl.POINTS, 0, nRose, g ? 2 : t > 4.9 ? flores.length : 2); } }
-  if (tb > 7.1) { on(pStat, {...cam, T:tb}); gl.bindVertexArray(vStr); gl.drawArrays(gl.POINTS, 0, NS); }
+  for (const [g, m] of parts) { on(pStat, m.L ? {...m, T:m.T + .28} : m); gl.bindVertexArray(g.v); gl.drawArrays(gl.POINTS, 0, g.n); }
+  /* cursor da carta: anda com as letras e pisca quando para */
+  const cm = parts.find(p => p[0] === eCarta);
+  if (cm && ev > 2.3 && ev < Td && !calm) {
+    const i = floor((ev - ESC) / PASSO), fim = i >= letras.length, b = letras[max(0, min(i, letras.length - 1))], w = b[3] * .54;
+    if (fim || i < 0 ? now % .9 < .5 : true) { gl.bindBuffer(gl.ARRAY_BUFFER, cuB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array([b[0] + (fim ? w : 0), b[1], .012, 0, 0, 1, ...mix3(C.core, C.rim, .3).map(v => v * 1.3), G('_'), b[3], -9, 0])); on(pStat, cm[1]); gl.bindVertexArray(vCur); gl.drawArrays(gl.POINTS, 0, 1); }
+  }
+  if (ev > Td) { U = on(pRose); gl.uniform1f(U.uM, ev - Td); gl.uniform4f(U.uL, LW * 2, LH * 2, ly, lz); gl.bindVertexArray(vRose); for (let g = ev < Td + 3.7 ? 4 : 0; g >= 0; g--) { gl.uniform1f(U.uGh, g); gl.drawArraysInstanced(gl.POINTS, 0, nRose, g ? 2 : t > 4.9 ? flores.length : 2); } }
+  if (tb > TG - .4) { on(pStat, {...cam, T:tb}); gl.bindVertexArray(vStr); gl.drawArrays(gl.POINTS, 0, NS); }
   on(pPet); gl.bindVertexArray(vPet); gl.drawArraysInstanced(gl.POINTS, 0, pp.length / 3, now < soltas ? AMB + POOL : AMB);
+  if (now < faiscas) pontos(PO, FA);
   gl.depthMask(true); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
   const bw = F[1].w, bh = F[1].h;
   U = on(pBlur);
   const pass = (src, dst, x, y, k) => { full(dst.f, bw, bh); gl.bindTexture(gl.TEXTURE_2D, src.t); gl.uniform2f(U.uS, x / bw, y / bh); gl.uniform1f(U.uK, k); gl.drawArrays(gl.TRIANGLES, 0, 3); };
   pass(F[0], F[1], .5, 0, .2); pass(F[1], F[2], 0, 1, 0); pass(F[2], F[1], 1.6, 0, 0); pass(F[1], F[2], 0, 1.6, 0); pass(F[2], F[1], 2.6, 0, 0); pass(F[1], F[2], 0, 2.6, 0);
-  U = on(pOut); full(null, W, H); gl.bindTexture(gl.TEXTURE_2D, F[0].t); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, F[2].t); gl.uniform1i(U.uB, 1); gl.uniform1f(U.uG, mix(.68, .22, up1 * (1 - ease((ev - Td - .3) / 1.6)))); gl.uniform1f(U.uF, ease(now / .8)); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0);
+  U = on(pOut); full(null, W, H); gl.bindTexture(gl.TEXTURE_2D, F[0].t); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, F[2].t); gl.uniform1i(U.uB, 1); gl.uniform1f(U.uG, mix(.68, .22, up1 * (1 - ease((ev - Td - .3) / 1.6)))); gl.uniform1f(U.uF, ease((now - acende) / .8) * (1 - ease(some / .4))); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0);
 }
 
 /* ───────── caixinha de música: melodia própria, tocada pelo navegador ───────── */
@@ -621,11 +687,12 @@ cv.addEventListener('pointermove', e => {
   if (pts.size === 2) { const [a, b] = [...pts.values()], d = hypot(a[0] - b[0], a[1] - b[1]); idle = 0; if (pinch) zt = min(3.4, max(1, zt * d / pinch)); pinch = d; moved = 99; return; }
   vel = dx * .009; yaw += vel; pit = min(.75, max(-.42, pit + dy * .005)); idle = 0;
 });
-const up = e => { if (!pts.delete(e.pointerId)) return; pinch = 0; held = pts.size > 0; if (e.type === 'pointerup' && moved < 8) avancar(); };
+const up = e => { if (!pts.delete(e.pointerId)) return; pinch = 0; held = pts.size > 0; if (e.type === 'pointerup' && moved < 8) { if (cena) { const f = 1 / Math.tan(.25), z = cena.D - 1.6, a = cv.clientWidth / cv.clientHeight; toque = [(e.clientX / cv.clientWidth * 2 - 1) * z * a / f, (1 - e.clientY / cv.clientHeight * 2) * z / f - .3]; } avancar(); } };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('wheel', e => { e.preventDefault(); idle = 0; zt = min(3.4, max(1, zt * exp(-e.deltaY * .0015))); }, {passive:false});
 cv.addEventListener('keydown', e => { const k = {ArrowLeft:[-.2, 0], ArrowRight:[.2, 0], ArrowUp:[0, .15], ArrowDown:[0, -.15]}[e.key]; if (k) { yaw += k[0]; pit += k[1]; idle = 0; e.preventDefault(); } if (e.key === ' ' || e.key === 'Enter') { avancar(); e.preventDefault(); } if (e.key === '+') zt = min(3.4, zt * 1.2); if (e.key === '-') zt = max(1, zt / 1.2); });
-function avancar() { if (!going) abrir(); else if (!seguiu) { if (ev >= Th) seguir(); } else if (ev - U0 > 8) burst(); }
+function avancar() { if (!going) abrir(); else if (!seguiu) { if (ev >= Th) seguir(); else if (ev > 3.2) ev = Th; } else if (ev - U0 > 9) { burst(); const [x, y] = toque; faisca(9, [x, y, -cena.D + 1.6], {forca: 2.2, sobe: 1.4, cor: C.out, tam: .15, txt: ['<3']}); } }
+let toque = [0, 1];
 function abrir(semMovimento) {
   if (going) return; calm = semMovimento === true; document.body.classList.toggle('parado', calm); calmaB.classList.remove('on'); going = true; seguiu = false; ev = calm ? Th : 0; yaw = vel = 0; openB.classList.remove('on'); $('som').classList.add('on');
   $('lida').textContent = PRESENTE.carta + (PRESENTE.assina ? '. ' + PRESENTE.assina : ''); if (document.activeElement === openB || document.activeElement === calmaB) cv.focus({preventScroll: true}); som.tocar();
@@ -635,23 +702,39 @@ function seguir() {
   $('lida').textContent = 'A carta virou um buquê de lírios. ' + PRESENTE.etiqueta + '. ' + PRESENTE.mensagem; cv.setAttribute('aria-label', 'Um buquê de lírios feito de letras, com laço e etiqueta'); som.crescer();
 }
 openB.addEventListener('click', () => abrir()); calmaB.addEventListener('click', () => abrir(true)); next.addEventListener('click', seguir);
-again.addEventListener('click', () => {
-  going = seguiu = false; ev = 0; yaw = vel = pit = 0; zoom = zt = 1; for (const e of [msg, again, dica, next]) e.classList.remove('on'); openB.classList.add('on'); calmaB.classList.toggle('on', pedeCalma); calm = false; document.body.classList.remove('parado'); som.parar();
+again.addEventListener('click', () => { if (!some) some = .001; });
+function recomecar() {
+  some = 0; acende = now; tagA = tagV = giro = giroV = 0; going = seguiu = false; ev = 0; yaw = vel = pit = 0; zoom = zt = 1; for (const e of [msg, again, dica, next]) e.classList.remove('on'); openB.classList.add('on'); calmaB.classList.toggle('on', pedeCalma); calm = false; document.body.classList.remove('parado'); som.parar();
   $('lida').textContent = ''; cv.setAttribute('aria-label', 'Um envelope fechado com um selo de coração, feito de letras'); if (document.activeElement === again) cv.focus({preventScroll: true});
-});
+}
 
-let longe = false, chegou = false;
+let longe = false, chegou = false, marca = 0, ultimo = null;
 /* gira devagar e quase para quando a etiqueta está de frente */
 function step(dt) {
   now += dt; if (going) ev += dt;
   if (going && !seguiu && ev >= Th) { ev = Th; next.classList.add('on'); }
-  const t = ev - U0; idle += dt; if (t < 7) zt = 1; zoom += (zt - zoom) * min(1, dt * 9);
+  if (some) { some += dt; if (some > .45) recomecar(); }
+  const t = ev - U0, antes = marca; marca = ev; idle += dt; if (t < 8) zt = 1;
+  /* momentos: cada um acontece uma vez, quando o relógio passa por ele */
+  if (cena && going && !calm && ev - antes < 1) {
+    const passou = x => antes < x && ev >= x, naTela = p => { const v = sub(p, cena.C), R = cena.R; return [R[0]*v[0]+R[3]*v[1]+R[6]*v[2], R[1]*v[0]+R[4]*v[1]+R[7]*v[2], R[2]*v[0]+R[5]*v[1]+R[8]*v[2] - cena.D]; };
+    if (passou(.42)) faisca(22, [0, cena.dy - .12, -cena.De + .4], {forca: 3.0, sobe: 1.2, cor: C.out, tam: .15, txt: ['<3', '<3', '*'], raio: .25});
+    if (passou(U0 + 3.7)) { faisca(46, naTela(add(flores[0].p, flores[0].u, .75)), {forca: 1.5, sobe: 1.1, cor: [1, .74, .36], tam: .075, txt: ['.', '*', '+', '.'], raio: .15}); }
+    if (passou(U0 + 7.85)) faisca(20, naTela([0, 0, .5]), {forca: 1.7, sobe: .5, cor: C.rim, tam: .09, txt: ['*', '+', '.'], raio: .15});
+    if (passou(U0 + .8 + TG - .2)) { tagA = 1.25; tagV = 0; }
+  } zoom += (zt - zoom) * min(1, dt * 9);
   if (!held) {
     vel *= exp(-dt * 2.6); yaw += vel;
-    if (t > 9.8 && !calm) { const a = ((yaw + PI) % TAU + TAU) % TAU - PI; yaw += dt * .62 * ease((t - 9.8) / 2) * (1 - .8 * exp(-pow(a / .55, 2))); }
+    if (t > 10 && !calm) { const a = ((yaw + PI) % TAU + TAU) % TAU - PI; yaw += dt * .62 * ease((t - 10) / 2) * (1 - .8 * exp(-pow(a / .55, 2))); }
     if (idle > 3) pit += -pit * min(1, dt * .8);
   }
-  if (t > 8.8) msg.classList.add('on'); if (t > 10.6) again.classList.add('on'); if (zoom > 1.6) chegou = true; dica.classList.toggle('on', t > 11.5 && !chegou);
+  /* inércia: o buquê torce e a etiqueta balança atrás do giro */
+  const dir = yaw + rumo(t), w = calm || ultimo === null || dt <= 0 ? 0 : max(-6, min(6, (dir - ultimo) / dt)); ultimo = dir;
+  for (let n = max(1, Math.ceil(dt / .012)), h = dt / n, i = 0; i < n; i++) {
+    giroV += (-70 * (giro + max(-.11, min(.11, w * .026))) - 7 * giroV) * h; giro += giroV * h;
+    tagV += (-34 * (tagA + max(-.6, min(.6, w * .16)) - (calm ? 0 : .045 * sin(now * 1.5))) - 2.6 * tagV) * h; tagA += tagV * h;
+  }
+  if (t > 9.2) msg.classList.add('on'); if (t > 11) again.classList.add('on'); if (zoom > 1.6) chegou = true; dica.classList.toggle('on', t > 12 && !chegou);
   const perto = zoom > 1.3; if (perto !== longe) { longe = perto; casa.classList.toggle('longe', perto); }
   return t;
 }
@@ -668,7 +751,7 @@ function loop(ms) {
   if (!quieto && raw < 400 && ++vistos > 20) { media = media * .95 + raw * .05; if (media > 37) { /* 33 = 30 quadros por segundo, normal na economia de bateria */ if (q > base) lento = true; else base = max(1, base * .8); media = 18; vistos = 0; } }
   fino = !lento && media < 24 && (going && !seguiu || zoom > (fino ? 1.2 : 1.35)); q = fino ? min(DPR, 3) : base;
 }
-const begin = () => { drawAtlas(); buildCarta(); buildTag(); if (self.FILMAR) self.buque = {step, draw, burst, abrir, seguir, som, U0, Td, Th, q: v => { q = v; }, set: o => { if (o.yaw != null) yaw = o.yaw; if (o.zoom) zoom = zt = o.zoom; }, n: [nRose * flores.length, eBuq.n, eBuq.nm, eFront.n]}; else requestAnimationFrame(ms => { last = ms; requestAnimationFrame(loop); }); };
+const begin = () => { drawAtlas(); buildCarta(); buildTag(); if (self.FILMAR) self.buque = {step, draw, burst, abrir, seguir, som, U0, Td, Th, q: v => { q = v; }, set: o => { if (o.yaw != null) yaw = o.yaw; if (o.zoom) zoom = zt = o.zoom; }, n: [nRose * flores.length, ePapel.n, eMato.n, eLaco.n]}; else requestAnimationFrame(ms => { last = ms; requestAnimationFrame(loop); }); };
 Promise.race([document.fonts.load('500 40px "DM Mono"', 'abc'), new Promise(r => setTimeout(r, 1800))]).then(begin, begin);
 }
 }
