@@ -39,3 +39,7 @@ Tudo que se troca fica no objeto `PRESENTE`, no começo do script:
 7. A página roda a no máximo 60 quadros por segundo, cai pra 30 quando ninguém mexe e ajusta a resolução ao aparelho.
 
 Para testar quadro a quadro, defina `window.FILMAR = true` antes de a página carregar e use `buque.abrir()`, `buque.seguir()`, `buque.step(dt)` e `buque.draw(t)`.
+
+## Menos movimento
+
+A animação roda pra todo mundo. Se o aparelho estiver com "reduzir movimento" ligado, aparece também o botão `[ abrir sem animação ]`.

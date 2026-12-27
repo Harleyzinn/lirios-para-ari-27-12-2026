@@ -34,12 +34,15 @@ button{min-height:44px;padding:0 16px;margin-top:4px;border:0;background:none;co
 button.on{opacity:1;visibility:visible;transition:opacity .8s}
 button:hover{color:var(--ink)}
 :focus-visible{outline:2px solid #ff7aa8;border-radius:6px}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.parado *{transition:none!important;animation:none!important}
+#calma{top:calc(70% + 44px);font-size:13px;color:var(--soft)}
+#calma.on{animation:none}
 </style>
 </head>
 <body>
 <canvas id="c" tabindex="0" role="img" aria-label="Um envelope fechado com um selo de coração, feito de letras"></canvas>
 <button id="open" type="button" class="meio on">[ toque pra abrir ]</button>
+<button id="calma" type="button" class="meio">[ abrir sem animação ]</button>
 <button id="next" type="button" class="meio">[ toque pra continuar ]</button>
 <button id="som" type="button">[ som ligado ]</button>
 <main>
@@ -124,7 +127,9 @@ const CORES = {
 };
 const C = CORES[PRESENTE.cor] || CORES.rosa;
 const $ = i => document.getElementById(i), cv = $('c'), msg = $('msg'), again = $('again'), openB = $('open'), next = $('next'), dica = $('dica'), casa = document.querySelector('main');
-const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+/* a animação roda pra todo mundo. se o aparelho pede menos movimento, aparece também um botão pra abrir sem ela */
+const pedeCalma = matchMedia('(prefers-reduced-motion:reduce)').matches, calmaB = $('calma'); let calm = false;
+calmaB.classList.toggle('on', pedeCalma);
 const umaLinha = t => t.replace(/\s+/g, ' ').trim();
 
 /* mensagem: uma letra por vez */
@@ -142,7 +147,7 @@ else start(gl);
 /* navegador sem WebGL2: o lírio em ASCII parado, com a carta embaixo */
 function semWebGL() {
   const p = document.createElement('pre'); p.id = 'plano'; p.setAttribute('role', 'img'); p.setAttribute('aria-label', 'Um lírio desenhado com letras'); p.textContent = LIRIO; cv.replaceWith(p);
-  openB.classList.remove('on'); msg.classList.add('on'); dica.textContent = PRESENTE.etiqueta; dica.classList.add('on');
+  openB.classList.remove('on'); calmaB.classList.remove('on'); msg.classList.add('on'); dica.textContent = PRESENTE.etiqueta; dica.classList.add('on');
   const carta = umaLinha(PRESENTE.carta), fim = umaLinha(PRESENTE.mensagem); $('lida').textContent = carta + '. ' + fim;
   if (carta !== fim) { const c = document.createElement('p'); c.style.cssText = 'margin:0 0 8px;max-width:44ch;max-height:30vh;overflow:auto;pointer-events:auto'; c.textContent = PRESENTE.carta; msg.before(c); }
 }
@@ -621,17 +626,17 @@ cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('wheel', e => { e.preventDefault(); idle = 0; zt = min(3.4, max(1, zt * exp(-e.deltaY * .0015))); }, {passive:false});
 cv.addEventListener('keydown', e => { const k = {ArrowLeft:[-.2, 0], ArrowRight:[.2, 0], ArrowUp:[0, .15], ArrowDown:[0, -.15]}[e.key]; if (k) { yaw += k[0]; pit += k[1]; idle = 0; e.preventDefault(); } if (e.key === ' ' || e.key === 'Enter') { avancar(); e.preventDefault(); } if (e.key === '+') zt = min(3.4, zt * 1.2); if (e.key === '-') zt = max(1, zt / 1.2); });
 function avancar() { if (!going) abrir(); else if (!seguiu) { if (ev >= Th) seguir(); } else if (ev - U0 > 8) burst(); }
-function abrir() {
-  if (going) return; going = true; seguiu = false; ev = calm ? Th : 0; yaw = vel = 0; openB.classList.remove('on'); $('som').classList.add('on');
-  $('lida').textContent = PRESENTE.carta + (PRESENTE.assina ? '. ' + PRESENTE.assina : ''); if (document.activeElement === openB) cv.focus({preventScroll: true}); som.tocar();
+function abrir(semMovimento) {
+  if (going) return; calm = semMovimento === true; document.body.classList.toggle('parado', calm); calmaB.classList.remove('on'); going = true; seguiu = false; ev = calm ? Th : 0; yaw = vel = 0; openB.classList.remove('on'); $('som').classList.add('on');
+  $('lida').textContent = PRESENTE.carta + (PRESENTE.assina ? '. ' + PRESENTE.assina : ''); if (document.activeElement === openB || document.activeElement === calmaB) cv.focus({preventScroll: true}); som.tocar();
 }
 function seguir() {
   if (seguiu) return; seguiu = true; if (calm) ev = 60; next.classList.remove('on'); if (document.activeElement === next) cv.focus({preventScroll: true});
   $('lida').textContent = 'A carta virou um buquê de lírios. ' + PRESENTE.etiqueta + '. ' + PRESENTE.mensagem; cv.setAttribute('aria-label', 'Um buquê de lírios feito de letras, com laço e etiqueta'); som.crescer();
 }
-openB.addEventListener('click', abrir); next.addEventListener('click', seguir);
+openB.addEventListener('click', () => abrir()); calmaB.addEventListener('click', () => abrir(true)); next.addEventListener('click', seguir);
 again.addEventListener('click', () => {
-  going = seguiu = false; ev = 0; yaw = vel = pit = 0; zoom = zt = 1; for (const e of [msg, again, dica, next]) e.classList.remove('on'); openB.classList.add('on'); som.parar();
+  going = seguiu = false; ev = 0; yaw = vel = pit = 0; zoom = zt = 1; for (const e of [msg, again, dica, next]) e.classList.remove('on'); openB.classList.add('on'); calmaB.classList.toggle('on', pedeCalma); calm = false; document.body.classList.remove('parado'); som.parar();
   $('lida').textContent = ''; cv.setAttribute('aria-label', 'Um envelope fechado com um selo de coração, feito de letras'); if (document.activeElement === again) cv.focus({preventScroll: true});
 });
 
