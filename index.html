@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lírios para Ari</title>
+<meta name="claude:search" content="Uma carta digital em 3D desenhada só com letras, no estilo ASCII art, sobre fundo escuro. A pessoa toca no envelope, o selo de coração se parte, a carta sai e as letras dela viram um lírio, que vira um buquê de lírios com papel, laço e etiqueta. Dá para girar com o dedo, aproximar com pinça e tocar para soltar pétalas. Cartão romântico, carta de amor animada, flores que não murcham.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,500;1,400&display=swap">
+<style>
+/* noite cor de vinho, uma paleta só nos dois temas */
+:root,:root[data-theme]{color-scheme:dark;--bg:#0b0207;--ink:#ffe3ec;--soft:#d79bb0}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:italic 400 17px/1.5 "DM Mono",ui-monospace,Menlo,monospace;overflow:hidden;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline-offset:-4px}
+canvas:active{cursor:grabbing}
+#open{position:fixed;left:50%;top:70%;transform:translateX(-50%);opacity:0;pointer-events:none;color:var(--ink);font-size:16px;font-style:italic;white-space:nowrap}
+#open.on{opacity:1;pointer-events:auto;animation:sopro 2.6s 1s ease-in-out infinite}
+@keyframes sopro{50%{opacity:.45}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+main{transition:opacity .4s;position:fixed;inset:auto 0 0;padding:0 20px 14px;display:grid;justify-items:center;text-align:center;pointer-events:none}
+#msg{margin:0;max-width:32ch;font-size:clamp(16px,4.3vw,20px);text-wrap:balance}
+#msg span{opacity:0;transition:opacity .5s}
+#msg.on span{opacity:1}
+button{min-height:44px;padding:0 16px;margin-top:4px;border:0;background:none;color:var(--soft);font:400 14px/1 "DM Mono",ui-monospace,monospace;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .8s}
+button.on{opacity:1;pointer-events:auto}
+button:hover{color:var(--ink)}
+:focus-visible{outline:2px solid #ff7aa8;border-radius:6px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" role="img" aria-label="Um envelope com selo de coração que abre, vira um lírio e depois um buquê de lírios, tudo feito de letras"></canvas>
+<button id="open" type="button" class="on">[ toque pra abrir ]</button>
+<main>
+  <h1 class="sr">Lírios para Ari</h1>
+  <p id="lida" class="sr" aria-live="polite"></p>
+  <p id="msg"></p>
+  <button id="again" type="button">[ ver de novo ]</button>
+</main>
+
+<script>
+/* ───────── troque aqui ───────── */
+const PRESENTE = {
+  carta:    'Lírios para\nmeu delírio',   // \n quebra a linha
+  assina:   '',                // seu nome no fim da carta (pode ficar vazio)
+  etiqueta: 'pra Ari',
+  mensagem: 'Lírios para meu delírio',
+  petalas:  'ari<3',           // o texto que forma as pétalas
+  cor:      'rosa'             // rosa | vermelha | branca
+};
+</script>
+
+<script>
+{
+const CORES = {
+  rosa:     {deep:[.36,.01,.15], core:[1,.12,.44],  out:[1,.42,.64],  rim:[1,.92,.95], paper:[.62,.13,.31], bg:[.20,.02,.10]},
+  vermelha: {deep:[.28,.0,.02],  core:[.93,.04,.10],out:[1,.22,.24],  rim:[1,.74,.70], paper:[.76,.60,.54], bg:[.17,.02,.04]},
+  branca:   {deep:[.42,.26,.30], core:[1,.80,.80],  out:[1,.93,.92],  rim:[1,1,1],     paper:[.66,.42,.50], bg:[.14,.04,.09]}
+};
+const C = CORES[PRESENTE.cor] || CORES.rosa;
+const $ = i => document.getElementById(i), cv = $('c'), msg = $('msg'), again = $('again'), openB = $('open');
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+if (calm && !PRESENTE.mensagem.includes(PRESENTE.carta.replace(/\s+/g, ' '))) PRESENTE.mensagem = PRESENTE.carta + ' ' + PRESENTE.mensagem;
+
+/* mensagem: uma letra por vez */
+msg.setAttribute('aria-label', PRESENTE.mensagem);
+PRESENTE.mensagem.split(' ').forEach((w, i, all) => {
+  const word = document.createElement('i'); word.style.whiteSpace = 'nowrap'; word.ariaHidden = 'true';
+  for (const ch of w) { const s = document.createElement('span'); s.textContent = ch; word.append(s); }
+  msg.append(word, i < all.length - 1 ? ' ' : '');
+});
+msg.querySelectorAll('span').forEach((s, i) => s.style.transitionDelay = i * 38 + 'ms');
+
+const gl = cv.getContext('webgl2', {antialias:false, alpha:false, powerPreference:'high-performance'});
+if (!gl) { openB.classList.remove('on'); msg.classList.add('on'); }
+else start(gl);
+
+function start(gl) {
+/* ───────── contas ───────── */
+const {sin, cos, abs, min, max, PI, hypot, pow, exp, round, floor} = Math, TAU = PI * 2;
+let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const sub = (a, b) => add(a, b, -1);
+const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const len = a => hypot(...a), nor = a => { const l = len(a) || 1; return a.map(v => v / l); };
+const ease = t => { t = min(1, max(0, t)); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t, mix3 = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
+
+/* ───────── lírio: seis pétalas em arco (0 a 5), estames (10 a 15), pistilo (16) e anteras (20 a 25) ───────── */
+const larg = (k, v) => (k % 2 ? .20 : .31) * pow(sin(PI * pow(v * .96 + .03, .80)), .75);
+const ROSE = `
+const float PI=3.14159265;
+vec2 arc(float v,float p,float k,float L){if(abs(k)<.03)k=.03;return L*vec2(cos(p)-cos(p+k*v),sin(p+k*v)-sin(p))/k;}
+vec3 rose(float th,float x,float b){
+  float g=floor(th);
+  if(th>=10.){
+    float az=(mod(g,10.)+.5)*PI/3.,L=mix(.5,1.,b);vec3 R=vec3(sin(az),0,cos(az)),t=vec3(cos(az),0,-sin(az));
+    if(g==16.)return vec3(.06*x*x,1.10*x*L,.05*x*x);
+    vec2 q=arc(g>=20.?1.:x,.14,.85*b+.04,.98*L);vec3 p=R*q.x+vec3(0,q.y,0);
+    if(g>=20.)p+=t*(fract(th)-.5)*.17+(R*.8-vec3(0,.6,0))*(x-.5)*.045;
+    return p;
+  }
+  float s=(fract(th)-.5)*2.,o=mod(g,2.),az=g*PI/3.;vec3 R=vec3(sin(az),0,cos(az)),t=vec3(cos(az),0,-sin(az));
+  float w=mix(.31,.20,o)*pow(sin(PI*pow(x*.96+.03,.80)),.75),p=mix(.55,mix(.34,.42,o),b),k=mix(-1.1,mix(1.75,2.0,o),b),h=p+k*x;
+  vec2 q=arc(x,p,k,1.28);float al=s*min(1.05,w/max(q.x,.04));
+  vec3 B=vec3(q.x*sin(az+al),q.y,q.x*cos(az+al)),N=vec3(0,sin(h),0)-R*cos(h);
+  vec3 F=R*q.x+vec3(0,q.y,0)+t*s*w+N*(-.09*s*s*smoothstep(0.,.35,x)-.03*exp(-s*s*18.)+.035*sin(x*15.+g*2.1+s*1.3)*s*s*smoothstep(.1,.5,x)-.02*o);
+  return mix(B,F,smoothstep(0.,.55,b));
+}
+float ez(float t){t=clamp(t,0.,1.);return t*t*(3.-2.*t);}
+float open(float th,vec3 S){float k=th<10.?.2*(1.-mod(floor(th),2.)):.22;return ez((uT-S.y)/3.4-k)*(1.+.02*sin(uT*.9+S.y*3.+floor(th)))*(S.z>90.?.07:1.);}
+vec3 place(vec3 q,vec3 P,vec3 U,vec3 S){
+  float c=cos(S.z),s=sin(S.z);q.xz=mat2(c,-s,s,c)*q.xz;
+  vec3 T=normalize(cross(U,vec3(0,.0001,1))),B=cross(T,U);
+  return P+(T*q.x+U*q.y+B*q.z)*S.x*(S.y<2.?ez((uT+.7)/1.5):ez((uT-S.y)/1.4));
+}
+vec3 turn(vec3 q,vec3 U,vec3 S){float c=cos(S.z),s=sin(S.z);q.xz=mat2(c,-s,s,c)*q.xz;vec3 T=normalize(cross(U,vec3(0,.0001,1))),B=cross(T,U);return T*q.x+U*q.y+B*q.z;}
+`;
+const HEAD = `#version 300 es
+precision highp float;
+uniform float uT;uniform mat3 uR;uniform vec3 uC;uniform vec4 uP;uniform float uD,uPx;
+vec3 view(vec3 p){vec3 v=uR*(p-uC);v.z-=uD;return v;}
+vec4 proj(vec3 v){float n=.3,f=40.;return vec4(v.x*uP.x,v.y*uP.y-v.z*uP.z,v.z*(f+n)/(n-f)+2.*f*n/(n-f),-v.z);}
+const vec3 L=vec3(-.42,.74,.53);
+`;
+const GLYPH = `#version 300 es
+precision mediump float;
+uniform sampler2D uA;in vec3 vC;in float vA;flat in vec2 vG;out vec4 o;
+void main(){vec2 c=gl_PointCoord;float a=texture(uA,(vG+clamp(c,.03,.97))/16.).r;a=smoothstep(.12,.55,a)*vA;if(a<.04)discard;o=vec4(vC*a,a);}`;
+const CELL = `vec2 cell(float g){return vec2(mod(g,16.),floor(g/16.));}`;
+
+const prog = (v, f, u) => {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
+    const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h);
+    if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(h), s);
+    gl.attachShader(p, h);
+  }
+  gl.linkProgram(p);
+  const U = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; U[n] = gl.getUniformLocation(p, n); }
+  return {p, U};
+};
+
+/* flores, letras */
+const pRose = prog(HEAD + ROSE + CELL + `
+layout(location=0) in vec3 a;layout(location=1) in vec3 iP;layout(location=2) in vec3 iU;layout(location=3) in vec3 iS;
+uniform vec3 cD,cK,cO,cW;uniform float uM,uGh;uniform vec4 uL;out vec3 vC;out float vA;flat out vec2 vG;
+float hh(float n){return fract(sin(n*12.9898)*43758.5453);}
+void main(){
+  float th=a.x,x=a.y,b=open(th,iS),s=abs(fract(th)-.5)*2.,sg=fract(th)>.5?-1.:1.;
+  vec3 q=rose(th,x,b),n=th<10.?normalize(cross((rose(th+.02*sg,x,b)-q)*sg,rose(th,min(x+.02,1.02),b)-q)):vec3(0,1,0);
+  vec3 v=view(place(q,iP,iU,iS));n=uR*turn(n,iU,iS);bool dentro=dot(n,v)>0.;if(dentro)n=-n;
+  float d=.5+.5*dot(n,normalize(L)),pt=hh(floor(x*36.)*7.13+floor(th*24.)*13.71+iS.y);
+  vec3 c=mix(cK,cO,smoothstep(.05,.62,s));
+  c=mix(c,cW,max(.95*smoothstep(.48,.88,s),.7*smoothstep(.78,1.,x)));
+  bool alvo=iS.z>49.&&iS.z<90.;if(alvo)c=mix(cW*vec3(.98,.84,.88),vec3(.98,.96,.94),smoothstep(.05,.5,s))*.92;
+  c=mix(vec3(.66,.86,.40),c,smoothstep(.02,alvo?.34:.22,x));
+  if(!dentro)c=mix(c,cW,.4)*.86;
+  if(iS.z>90.)c=mix(vec3(.72,.92,.55),c,.25+.6*x);
+  c*=alvo?.66+.55*d*d:(dentro?.36:.44)+.92*d*d;
+  if(!alvo&&dentro&&x>.12&&x<.62-.25*s&&s<.8&&pt<.24)c=cD*1.25;
+  if(th>=10.)c=th>=20.?vec3(.98,.40,.12)*(.7+.4*x):th>=16.?mix(vec3(.62,.86,.48),vec3(.95,.55,.75),smoothstep(.93,1.,x)):vec3(.72,.95,.62);
+  c*=.94+.10*sin(uT*2.3+th*17.+x*40.);
+  vC=c;vG=cell(a.z);vA=ez((uT-iS.y)/.7);
+  if(iS.y<2.){
+    float id=mod(float(gl_VertexID)+uGh*3331.+iS.y*500.,9973.),h1=hh(id+1.),h2=hh(id+77.7),h3=hh(id+311.3),m=ez((uM-h3*1.1-(1.-h2)*.35)/1.5);
+    vec3 s=vec3((h1-.5)*uL.x,(h2-.5)*uL.y+uL.z,uL.w);
+    float w=sin(PI*m),A=h1*6.28+uM*1.6;
+    v=mix(s,v,m)+w*vec3(cos(A)*.9,sin(A)*.7+.25,h2*1.2)*(.35+.9*h3);
+    vC=mix(vec3(1.,.62,.70)*(.35+.65*h3),c,smoothstep(.4,1.,m));vA=smoothstep(0.,.04,m)*mix(.7,1.,m)*(uGh>0.?1.-smoothstep(.72,.98,m):1.);
+  }
+  if(iS.z>90.&&th>=10.)vA=0.;
+  v*=1.-.03/-v.z;gl_Position=proj(v);
+  gl_PointSize=max(2.,.058*(iS.z>90.?.8:1.)*mix(iS.x,1.,.3)*uP.y*uPx/-v.z);
+}`, GLYPH);
+/* flores, fundo da pétala */
+const pRoseM = prog(HEAD + ROSE + `
+layout(location=0) in vec2 a;layout(location=1) in vec3 iP;layout(location=2) in vec3 iU;layout(location=3) in vec3 iS;
+uniform vec3 cD,cK;out vec3 vC;
+void main(){float b=open(a.x,iS),s=abs(fract(a.x)-.5)*2.;vec3 v=view(place(rose(a.x,a.y,b),iP,iU,iS));
+vC=mix(cD*.30,mix(cD,cK,.16)*.62,a.y*(1.-.4*s));if(iS.z>90.)vC=mix(vec3(.05,.12,.05),vC,a.y);else if(iS.z>49.)vC=mix(vec3(.09,.12,.05),vec3(.30,.13,.20),a.y);gl_Position=proj(v);}`,
+`#version 300 es
+precision mediump float;in vec3 vC;out vec4 o;void main(){o=vec4(vC,1);}`);
+/* papel, laço, folhas */
+const pStat = prog(HEAD + CELL + `
+layout(location=0) in vec3 a;layout(location=1) in vec3 n0;layout(location=2) in vec3 c;layout(location=3) in vec4 g;uniform float uX,uV;
+out vec3 vC;out float vA;flat out vec2 vG;
+void main(){float r=clamp((uT-g.z)/.6,0.,1.);r=r*r*(3.-2.*r);float h=fract(sin(dot(a.xy,vec2(12.9898,78.233)))*43758.5453),e=clamp(uX*1.7-h*.7,0.,1.);vec3 p=a+n0*(1.-r)*.35;p.xz*=1.-uV;p.y+=uV*.5;vec3 v=view(p),n=uR*n0;v+=vec3(cos(h*90.),sin(h*57.)+.5,h)*e*e*1.6;if(dot(n,v)>0.)n=-n;
+float d=.5+.5*dot(n,normalize(L));vec3 k=c*(g.w>.5?.75+.45*sin(uT*2.+a.x*31.+a.y*17.):.30+.98*d*d);
+vC=k;vA=r*(1.-e)*(1.-smoothstep(.6,1.,uV));vG=cell(g.x);v*=1.-.022/-v.z;gl_Position=proj(v);gl_PointSize=max(2.,g.y*uP.y*uPx/-v.z);}`, GLYPH);
+const pStatM = prog(HEAD + `
+layout(location=0) in vec3 a;layout(location=1) in vec4 c;uniform float uV;out vec4 vC;out vec2 vP;void main(){vC=c;vP=a.xy;vec3 p=a;p.xz*=1.-uV;p.y+=uV*.5;gl_Position=proj(view(p));}`,
+`#version 300 es
+precision highp float;uniform float uT,uX,uV;in vec4 vC;in vec2 vP;out vec4 o;void main(){float h=fract(sin(dot(floor(vP*22.),vec2(12.9898,78.233)))*43758.5453);if(uT<vC.a+.35||uV>.8||h<uX*1.4)discard;o=vec4(vC.rgb,1);}`);
+/* pétalas soltas */
+const PETV = `
+layout(location=0) in vec3 a;layout(location=1) in vec4 iA;layout(location=2) in vec4 iB;
+uniform vec3 cK,cW,cD;uniform float uNow;out vec3 vC;out float vA;
+vec3 petal(out float d){
+  float s=iA.w,t=uNow-iB.w;vec3 p;vA=1.;
+  if(iB.w<0.){float y=fract(iA.y+uNow*(.03+.025*s));p=vec3(iA.x+.35*sin(uNow*.6+s*40.),3.2-y*6.6,iA.z);vA=smoothstep(0.,.1,y)*smoothstep(1.,.88,y)*smoothstep(-.6,1.6,uT);t=uNow;}
+  else{p=iA.xyz+iB.xyz*(1.-exp(-1.6*t));p.y-=.42*t*t/(1.+.35*t);p.x+=.2*sin(t*2.+s*30.);vA=smoothstep(0.,.12,t)*smoothstep(4.6,3.2,t);if(t>4.7)vA=0.;}
+  float u=a.x,w=a.y;vec3 q=vec3(u*.36*pow(sin(3.14159*pow(w*.95+.03,.8)),.75),1.5*(w-.5),.14*u*u+.55*(w-.5)*(w-.5))*(.16+.11*s);
+  float A=.5*sin(t*(.7+s)+s*50.)-.35,B=t*(.35+.5*fract(s*7.))+s*20.,G=.8*sin(t*.8+s*9.);
+  mat3 X=mat3(1,0,0,0,cos(A),sin(A),0,-sin(A),cos(A)),Z=mat3(cos(B),sin(B),0,-sin(B),cos(B),0,0,0,1),Y=mat3(cos(G),0,-sin(G),0,1,0,sin(G),0,cos(G));
+  mat3 M=X*Y*Z;vec3 n=M*vec3(-u*.4,-(w-.5)*.6,1.);d=.5+.5*dot(normalize(n)*sign(n.z),normalize(L));
+  vec3 v=p+M*q;v.z-=uD;return v;
+}`;
+const pPet = prog(HEAD + CELL + PETV + `flat out vec2 vG;
+void main(){float d;vec3 v=petal(d);v*=1.-.02/-v.z;vC=mix(cD,mix(cK,cW,.05+.75*a.x*a.x),.15+.85*d)*(.45+.5*iA.w);vG=cell(a.z);
+gl_Position=vA<=0.?vec4(2,2,2,1):proj(v);gl_PointSize=max(2.,.044*(.8+.5*iA.w)*uP.y*uPx/-v.z);}`, GLYPH);
+const pPetM = prog(HEAD + PETV + `void main(){float d;vec3 v=petal(d);vC=mix(cD,cK,.15)*(.3+.5*d)*vA;gl_Position=vA<=.35?vec4(2,2,2,1):proj(v);}`, `#version 300 es
+precision mediump float;in vec3 vC;in float vA;out vec4 o;void main(){o=vec4(vC,1);}`);
+/* fundo, borrão, soma */
+const FS = `#version 300 es
+out vec2 q;void main(){q=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(q*2.-1.,0,1);}`;
+const pBg = prog(FS, `#version 300 es
+precision mediump float;in vec2 q;uniform vec3 cB;uniform float uAs,uY;out vec4 o;
+void main(){vec2 d=(q-vec2(.5,uY))*vec2(uAs,1.)/max(min(uAs,1.),.62);float g=exp(-dot(d,d)*3.4);o=vec4(mix(vec3(.026,.006,.016),cB,g*.95),1);}`);
+const pBlur = prog(FS, `#version 300 es
+precision mediump float;in vec2 q;uniform sampler2D uA;uniform vec2 uS;uniform float uK;out vec4 o;
+void main(){vec3 c=texture(uA,q).rgb*.227;c+=(texture(uA,q+uS*1.385).rgb+texture(uA,q-uS*1.385).rgb)*.316;c+=(texture(uA,q+uS*3.231).rgb+texture(uA,q-uS*3.231).rgb)*.0703;o=vec4(max(c-uK,0.)*(1.+uK*1.5),1);}`);
+const pOut = prog(FS, `#version 300 es
+precision highp float;in vec2 q;uniform sampler2D uA,uB;uniform float uF,uG;out vec4 o;
+void main(){vec3 c=texture(uA,q).rgb,b=texture(uB,q).rgb;c=1.-(1.-c)*(1.-b*uG);float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23)))*43758.5);o=vec4(c*uF+(n-.5)/200.,1);}`);
+
+/* ───────── alfabeto ───────── */
+const PET = [...PRESENTE.petalas.replace(/\s+/g, '')];
+const chars = [...new Set([...Array.from({length: 95}, (_, i) => String.fromCharCode(32 + i)), ...PET, ...PRESENTE.carta, ...PRESENTE.assina, ...PRESENTE.etiqueta])].slice(0, 256), G = c => max(0, chars.indexOf(c));
+const atlas = gl.createTexture();
+function drawAtlas() {
+  const k = document.createElement('canvas'); k.width = k.height = 1024; const x = k.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 1024); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = '500 61px "DM Mono",ui-monospace,Menlo,Consolas,monospace';
+  chars.forEach((c, i) => { const X = (i % 16) * 64 + 32, Y = floor(i / 16) * 64 + 32; x.save(); x.beginPath(); x.rect(X - 31, Y - 31, 62, 62); x.clip(); x.fillText(c, X, Y - (/[a-z]/.test(c) ? 3 : 0)); x.restore(); });
+  tex(atlas, k, true);
+}
+/* carta: papel de caracteres apagados, texto datilografado aceso e um coração de @ */
+let eCarta, eTag, eTagV;
+const CREME = [1.18, 1.02, 1.0], APAGADO = mix3(C.deep, C.core, .34).map(v => v * .75 + .05);
+const quad = (x0, x1, y0, y1, c, t) => { for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y0], [x1, y1], [x0, y1]]) sm.push(x, y, -.004, ...c, t); };
+function buildCarta() {
+  const NC = 118, NR = 64, cw = 2.5 / NC, rh = 1.875 / NR, Z = [0, 0, 1], fundo = (PRESENTE.petalas + ' ').repeat(40);
+  const blocos = PRESENTE.carta.split('\n').map(b => b.trim().split(/\s+/)), sig = PRESENTE.assina, big = [], skip = [];
+  const wrap = c => { const L = []; for (const words of blocos) { let l = ''; for (const p of words) { const n = l ? l + ' ' + p : p; if (l && n.length > c) { L.push(l); l = p; } else l = n; } L.push(l); } return L; };
+  let c = 14, L; const room = () => (L.length + (sig ? 1.5 : 0)) * 2 * 2.12 / c;
+  for (; c < 70; c++) { L = wrap(c); if (L.every(l => l.length <= c) && room() < (c < 21 ? .95 : 1.62)) break; }
+  const w = 2.12 / c, h = w * 2, H = room(), heart = H < 1.02, top = H / 2 - (heart ? .27 : 0);
+  const line = (l, X, Y) => { [...l].forEach((ch, i) => big.push([X + (i + .5) * w, Y, ch, w / .54])); skip.push([X - w * .6, X + (l.length + .6) * w, Y - h * .46, Y + h * .46]); };
+  L.forEach((l, i) => line(l, -l.length * w / 2, top - (i + .5) * h)); if (sig) line(sig, 1.06 - sig.length * w, top - H + h * .5);
+  const hy = (.9375 + top) / 2 - .02, inHeart = (X, Y) => { if (!heart) return 1; const a = abs(X) / .25, b = (Y - hy) / .25; return min(hypot(a - .48, b - .38) - .52, .8 * max(a - (b + 1.05) * .7, b - .45)); };
+  for (let j = 0; j < NR; j++) for (let i = 0; i < NC; i++) {
+    const X = -1.25 + (i + .5) * cw, Y = .9375 - (j + .5) * rh, bx = i === 0 || i === NC - 1, by = j === 0 || j === NR - 1, k = inHeart(X, Y);
+    if (bx || by) dot([X, Y, 0], Z, CREME.map(v => v * .8), G(bx && by ? '+' : bx ? '|' : '-'), rh * 1.6, -9);
+    else if (k < 0) dot([X, Y, .008], Z, mix3(C.core, C.rim, .25).map(v => v * 1.2), G(k < -.12 ? '@' : '#'), rh * 1.55, -9);
+    else if (k > .16 && !skip.some(q => X > q[0] && X < q[1] && Y > q[2] && Y < q[3])) dot([X, Y, 0], Z, APAGADO, G(fundo[(i + j * 3) % fundo.length]), rh * 1.45, -9);
+  }
+  big.forEach(b => dot([b[0], b[1], .008], Z, CREME, G(b[2]), b[3], -9));
+  quad(-1.25, 1.25, -.9375, .9375, C.deep.map(v => v * .30), -9); eCarta = grupo();
+}
+/* etiqueta: caixinha +----+ com o texto datilografado; o verso fica em branco */
+function buildTag() {
+  const tx = [...PRESENTE.etiqueta], n = tx.length, cols = n + 6, w = min(.098, 1.62 / cols), h = w * 1.22, sz = w / .56, Z = [0, 0, 1], T = 7.2, X = c => (c - 1.4) * w;
+  for (const front of [true, false]) {
+    for (let c = 0; c < cols; c++) for (const y of [-2, 2]) dot([X(c), y * h, 0], Z, CREME, G(c && c < cols - 1 ? '-' : '+'), sz, T + c * .02);
+    for (const c of [0, cols - 1]) for (const y of [-1, 0, 1]) dot([X(c), y * h, 0], Z, CREME, G('|'), sz, T + c * .02);
+    dot([X(1.4), 0, .01], Z, CREME, G('o'), sz * .9, T);
+    if (front) tx.forEach((ch, i) => dot([X(i + 3.5), 0, .01], Z, CREME.map(v => v * 1.1), G(ch), sz * 1.12, T + .3 + i * .06));
+    for (let y = -1.5 * h; y <= 1.5 * h; y += .042) for (let x = X(.7); x < X(cols - 1.6); x += .031) if (!front || abs(y) > h * .95 || (x > X(2) && x < X(2.9))) dot([x, y, 0], Z, APAGADO, G(':'), .055, T);
+    quad(X(0), X(cols - 1), -2 * h, 2 * h, C.deep.map(v => v * .32), T - .3);
+    if (front) eTag = grupo(); else eTagV = grupo();
+  }
+}
+function tex(t, src, mip) {
+  gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+
+/* ───────── buffers ───────── */
+const buf = (d, use = gl.STATIC_DRAW) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, use); return b; };
+const vao = list => { const v = gl.createVertexArray(); gl.bindVertexArray(v); for (const [loc, b, n, st, off, div] of list) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, st * 4, off * 4); if (div) gl.vertexAttribDivisor(loc, div); } return v; };
+
+/* os lírios do buquê: posição, direção, tamanho, hora de abrir, giro (100+ = botão fechado) */
+const flores = [{p:[0,2.24,.02], u:[0,.80,.62], s:.98, d:1.0, r:.52}, {p:[.44,2.08,.10], u:[.60,1,.22], s:.60, d:1.2, r:100}];
+for (let i = 0; i < 5; i++) { /* giro 50+ = lírio branco */
+  const a = i * TAU / 5 + .74, k = (1 - cos(a)) / 2, t = 1.0 - .36 * k, q = .68 - .16 * k;
+  flores.push({p:[sin(a)*q, 1.72 + .30 * k, cos(a)*q], u:[sin(a)*sin(t), cos(t), cos(a)*sin(t)], s:1.12 - .12 * k, d:5 + i * .17, r:(i % 2 || i === 4 ? 0 : 50.27) + i * 1.3 + .52}); }
+for (const [i, a] of [.12, 2.1, 3.4, 4.75].entries()) { const t = .62; flores.push({p:[sin(a)*.80, 2.02, cos(a)*.80], u:[sin(a)*sin(t), cos(t), cos(a)*sin(t)], s:.52 + .05 * (i % 2), d:5.8 + i * .12, r:100 + i}); }
+const iBuf = buf(new Float32Array(flores.flatMap(r => [...r.p, ...nor(r.u), r.s, r.d, r.r])));
+
+const rp = []; let gi = 0; const let1 = () => G(PET[gi++ % PET.length]);
+for (let k = 0; k < 6; k++) for (let v = .015; v <= 1; v += .0275) { const n = max(1, round(2 * larg(k, v) / .0265)); for (let i = 0; i < n; i++) rp.push(k + .002 + .996 * (i + .5) / n, v, let1()); }
+for (let k = 0; k < 6; k++) { for (let v = .16; v < 1; v += .04) rp.push(10.5 + k, v, G('|')); for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) rp.push(20 + k + (i + .5) / 6, j / 2, G('#')); }
+for (let v = .16; v <= 1; v += .036) rp.push(16.5, v, G('|')); for (let i = 0; i < 3; i++) rp.push(16.5, 1 - i * .012, G('@'));
+const vRose = vao([[0, buf(new Float32Array(rp)), 3, 3, 0], [1, iBuf, 3, 9, 0, 1], [2, iBuf, 3, 9, 3, 1], [3, iBuf, 3, 9, 6, 1]]), nRose = rp.length / 3;
+const NU = 8, NV = 18, rm = [], ri = [];
+for (let k = 0; k < 6; k++) { const o = rm.length / 2; for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) rm.push(k + .002 + .996 * i / NU, .005 + .99 * j / NV);
+  for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = o + i * (NV + 1) + j, b = a + NV + 1; ri.push(a, b, a + 1, b, b + 1, a + 1); } }
+const vRoseM = vao([[0, buf(new Float32Array(rm)), 2, 2, 0], [1, iBuf, 3, 9, 0, 1], [2, iBuf, 3, 9, 3, 1], [3, iBuf, 3, 9, 6, 1]]);
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ri), gl.STATIC_DRAW);
+
+/* superfícies fixas: escreve texto por cima e um fundo escuro por baixo */
+let sp = [], sm = [];
+const grupo = () => { const b = buf(new Float32Array(sp)), m = buf(new Float32Array(sm)), o = {v: vao([[0, b, 3, 13, 0], [1, b, 3, 13, 3], [2, b, 3, 13, 6], [3, b, 4, 13, 9]]), n: sp.length / 13, vm: vao([[0, m, 3, 7, 0], [1, m, 4, 7, 3]]), nm: sm.length / 7}; sp = []; sm = []; return o; };
+const dot = (p, n, c, g, s, t, tw = 0) => sp.push(...p, ...n, ...c, g, s, t, tw);
+function surf(f, {row, ch, text, col, at, nu = 24, nv = 16, dark = .16, size = 1.45}) {
+  const E = 1e-3, tx = [...text]; let L = 0, k = 0;
+  for (let i = 0; i < 24; i++) L += len(sub(f(.5, (i + 1) / 24), f(.5, i / 24)));
+  const R = max(2, round(L / row));
+  for (let j = 0; j < R; j++) {
+    const v = (j + .5) / R;
+    for (let u = .002; u < .998;) {
+      const p = f(u, v), pu = sub(f(u + E, v), p), n = nor(cross(pu, sub(f(u, v + E), p)));
+      dot(p, n, col(u, v), G(tx[k++ % tx.length]), row * size, at(u, v) + rnd() * .25); u += min(.2, ch * E / max(1e-6, len(pu)));
+    }
+  }
+  const q = (i, j) => { const u = i / nu, v = j / nv; return [...f(u, v), ...col(u, v).map(c => c * dark), at(u, v)]; };
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = q(i, j), b = q(i + 1, j), c = q(i, j + 1), d = q(i + 1, j + 1); sm.push(...a, ...b, ...c, ...b, ...d, ...c); }
+}
+/* envelope: fundo, abas e tampa */
+const EW = 1.5, EH = 1.02, tone = mix3(C.paper, [1, .70, .74], .85);
+const tri = (A, B, T, z) => (u, v) => { const l = mix3(A, T, v), q = mix3(B, T, v), p = mix3(l, q, u); return [p[0], p[1], z + .03 * v]; };
+const face = (k, e = .1) => (u, v) => { const d = min(u, 1 - u) * (1 - v) * 3; return tone.map(c => c * k * (d < e ? .45 + .55 * d / e : 1)); };
+const no = () => -9, EO = {row:.054, ch:.036, at:no, nu:10, nv:10, dark:.15};
+surf((u, v) => [mix(-EW, EW, u), mix(EH, -EH, v), -.06], {...EO, text:':', col:(u, v) => C.deep.map(c => c * 1.5 + .05)});
+const eBack = grupo();
+surf(tri([-EW, EH], [-EW, -EH], [.12, -.06], .03), {...EO, text:PET, col:face(.92)});
+surf(tri([EW, -EH], [EW, EH], [-.12, -.06], .03), {...EO, text:PET, col:face(.92)});
+surf(tri([-EW, -EH], [EW, -EH], [0, .16], .055), {...EO, text:PET, col:face(1.1)});
+const eFront = grupo();
+surf(tri([-EW, EH], [EW, EH], [0, -.22], .10), {...EO, text:PET, col:face(1.25)});
+surf(tri([-EW, EH], [EW, EH], [0, -.22], .085), {...EO, text:':', col:(u, v) => C.deep.map(c => c * 1.7 + .07)});
+const eFlap = grupo();
+const half = s => { surf((u, v) => { const a = u * PI, r = v * .024; return [s * r * 16 * pow(sin(a), 3), r * (13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a)) - .13, .15 + .17 * pow(max(0, 1 - v * v), .5)]; }, {row:.050, ch:.036, text:PET, col:(u, v) => mix3(C.core, [1, .5, .55], .1).map(c => c * (.95 + .3 * v)), at:no, nu:18, nv:9, dark:.12, size:1.5}); return grupo(); };
+const seal = [half(-1), half(1)];
+/* cabo e folhas do lírio sozinho */
+const stemX = y => .07 * sin((2.2 - y) * 1.1);
+surf((u, v) => { const a = u * TAU, y = 2.26 - 3.72 * v, r = .050 - .012 * exp(-v * 30); return [stemX(y) + r * sin(a), y, r * cos(a)]; }, {row:.045, ch:.03, text:'{}', col:() => [.16, .55, .32], at:(u, v) => .1 + .8 * v, nu:8, nv:40, dark:.25});
+surf((u, v) => { const a = u * TAU, p = mix3([stemX(1.5), 1.5, 0], [.44, 2.10, .10], v), r = .026; return [p[0] + .10 * sin(PI * v) + r * sin(a), p[1] - .06 * sin(PI * v), p[2] + r * cos(a)]; }, {row:.04, ch:.03, text:'{}', col:() => [.22, .62, .34], at:(u, v) => .5 + .5 * v, nu:6, nv:12, dark:.25});
+const eStem = grupo();
+/* folha de lírio: comprida, sobe e cai na ponta */
+const folha = (B, a, Lf, Wf, sobe, cai, t, luz = 1) => { const o = [sin(a), 0, cos(a)], sd2 = [cos(a), 0, -sin(a)];
+  surf((u, v) => { const w = Wf * pow(sin(PI * pow(v * .96 + .03, .7)), .8), k = (u - .5) * 2, p = add(add(B, o, Lf * v * (1 - .12 * v)), sd2, k * w); p[1] += Lf * (sobe * v - cai * v * v) + .30 * abs(k) * w; p[2] += .02 * abs(k); return p; },
+    {row:.042, ch:.029, text:'{}', col:(u, v) => mix3([.06, .36, .20], [.40, .86, .50], abs(u - .5) < .12 ? .9 : .15 + .7 * abs(u - .5)).map(c => c * luz), at:(u, v) => t + v * .6, nu:6, nv:14, dark:.22}); };
+for (let i = 0; i < 9; i++) { const y = 1.42 - i * .24, a = 1.75 + i * 2.62 + .5 * sin(i * 2); folha([stemX(y), y, 0], a, .86 - .03 * i, .085, .95, .85, .45 + i * .07); }
+const eLeaf = grupo();
+/* papel: aberto na frente, alto atrás */
+const paper = (H0, H1, R0, R1, folds, ph) => (u, v) => {
+  const a = (u - .5) * TAU, k = (1 - cos(a)) / 2, h = mix(H0, H1, k), f = sin(folds * a + ph);
+  const r = .16 + (mix(R0, R1, k) - .16) * pow(v, mix(.78, .52, k)) + .075 * v * f;
+  return [r * sin(a), v * h + .1 * v * v * v * cos(folds * a + ph + .8), r * cos(a)];
+};
+const paperCol = (k, fo, ph) => (u, v) => mix3(C.paper, [1, .62, .74], .02 + .22 * v * v).map(c => c * 1.35 * k * (.78 + .22 * sin(fo * (u - .5) * TAU + ph)));
+surf(paper(1.42, 2.66, 1.56, 1.84, 11, 0), {row:.052, ch:.036, dark:.12, text:'/:', col:paperCol(.78, 11, 0), at:(u, v) => 5.0 + v * 1.1, nu:132, nv:14});
+surf(paper(1.22, 2.30, 1.60, 1.98, 9, 2), {row:.052, ch:.036, dark:.14, text:'\\/|', col:paperCol(1, 9, 2), at:(u, v) => 5.3 + v * 1.1, nu:126, nv:14});
+surf((u, v) => { const a = (u - .5) * TAU, r = .16 + .43 * pow(v, .85) + .05 * v * sin(10 * a); return [r * sin(a), -v * 1.02 - .05 * v * cos(10 * a), r * cos(a)]; },
+  {row:.052, ch:.036, dark:.12, text:'|:', col:paperCol(.9, 10, 0), at:(u, v) => 5.5 + v * .6, nu:110, nv:8});
+/* cabinhos */
+for (let i = 0; i < 13; i++) { const a = i * 2.4, r = .1 + .26 * ((i * .37) % 1); for (let y = -.75; y > -1.38 - .12 * ((i * .61) % 1); y -= .035) for (const o of [-.016, .016]) dot([sin(a) * r * (1 + (-y - .75) * .5) + o, y, cos(a) * r * (1 + (-y - .75) * .5)], [sin(a), .2, cos(a)], [.16, .52, .30], G('|'), .06, 4.9 + rnd() * .5); }
+/* folhas */
+for (let i = 0; i < 17; i++) { const a = i * TAU / 17 + .1; folha([sin(a) * .78, 1.30 + .10 * (i % 3) + .35 * (1 - cos(a)) / 2, cos(a) * .78], a, .92 + .13 * (i % 3), .105, .50 + .14 * (i % 2), .55, 4.8 + i * .03, .95); }
+/* mosquitinho entre as flores */
+const heads = flores.map(r => add(r.p, nor(r.u), r.s * .38));
+for (let n = 0, tries = 0; n < 84 && tries < 4000; tries++) {
+  const a = rnd() * TAU, t = .25 + rnd() * 1.15, R = 1.12 + rnd() * .46, d = [sin(a) * sin(t), cos(t), cos(a) * sin(t)], p = add([0, 1.72, 0], d, R);
+  if (heads.some((h, i) => len(sub(h, p)) < flores[i].s * .80)) continue;
+  n++; const T = 5.7 + rnd() * 1.3;
+  for (let i = 0; i < 9; i++) { const o = [rnd() - .5, rnd() - .5, rnd() - .5]; dot(add(p, o, .17), d, [1, .93, .95].map(v => v * .8), G(i % 3 ? '*' : '+'), .062, T, 1); }
+  for (let k = .72; k < 1; k += .03) dot(add([0, 1.72, 0], d, R * k), d, [.20, .5, .33], G('.'), .05, T - .3);
+}
+/* laço */
+const satin = (u, v) => [1.35, 1.10, 1.10].map(c => c * (.72 + .28 * sin(PI * v)));
+const loopC = (u, v) => [1.35, 1.10, 1.10].map(c => c * (.42 + .58 * sin(PI * u)) * (u > .5 ? .62 : 1) * (.80 + .2 * sin(PI * v * 3)));
+const bowAt = () => 6.5;
+for (const s of [-1, 1]) {
+  surf((u, v) => { const q = sin(PI * u), w = .06 + .17 * pow(q, .7), k = v - .5; return [s * (.05 + .74 * pow(q, .85) + k * .10 * q - k * k * .62 * pow(q, 3)), .22 * pow(q, 1.2) - .10 * cos(PI * u) * q + k * 2 * w, .29 + .20 * cos(PI * u) + .05 * q]; },
+    {row:.036, ch:.028, text:'%x', col:loopC, at:u => 6.4 + .5 * u, nu:30, nv:4, dark:.13});
+  surf((u, v) => { const w = .045 + .085 * min(1, v * 3), k = 2 * u - 1; return [s * (.05 + .36 * v + .05 * sin(5 * v)) + k * w, -.03 - v * (1.22 - .13 * (1 - abs(k)) + (s > 0 ? -.12 : .04)), .30 + .42 * pow(v, .8) + .05 * sin(v * 7 + s)]; },
+    {row:.036, ch:.028, text:'x%', col:satin, at:(u, v) => 6.7 + .5 * v, nu:6, nv:26, dark:.13});
+}
+surf((u, v) => { const a = (u - .5) * PI * 1.3, b = (v - .5) * PI * .96; return [.12 * sin(a) * cos(b), .15 * sin(b), .33 + .14 * cos(a) * cos(b)]; }, {row:.034, ch:.027, text:'%', col:satin, at:bowAt, nu:12, nv:8, dark:.13});
+
+const eBuq = grupo();
+
+/* pétalas soltas */
+const pp = [], pm = [];
+for (let j = 0; j < 13; j++) for (let i = 0; i < 6; i++) pp.push((i - 2.5) / 2.8, (j + .5) / 13, G(PET[(j * 6 + i) % PET.length]));
+for (let j = 0; j < 7; j++) for (let i = 0; i < 5; i++) for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]]) pm.push((i + x) / 2.5 - 1, (j + y) / 7, 0);
+const AMB = 20, POOL = 54, pd = new Float32Array((AMB + POOL) * 8);
+for (let i = 0; i < AMB + POOL; i++) pd.set(i < AMB ? [(rnd() - .5) * 5.4, rnd(), (rnd() - .5) * 3.4, rnd(), 0, 0, 0, -1] : [0, 0, 0, rnd(), 0, 0, 0, 1e6], i * 8);
+const pdB = buf(pd, gl.DYNAMIC_DRAW), vPet = vao([[0, buf(new Float32Array(pp)), 3, 3, 0], [1, pdB, 4, 8, 0, 1], [2, pdB, 4, 8, 4, 1]]), vPetM = vao([[0, buf(new Float32Array(pm)), 3, 3, 0], [1, pdB, 4, 8, 0, 1], [2, pdB, 4, 8, 4, 1]]);
+let slot = 0;
+function burst(n = 18) {
+  for (let i = 0; i < n; i++) { const a = rnd() * TAU, k = AMB + slot++ % POOL; pd.set([sin(a) * .7, 1.1 + rnd() * .5, .5 + cos(a) * .5, rnd(), sin(a) * (1 + rnd() * 1.4), 1 + rnd() * 1.5, cos(a) * .9 + .5, now], k * 8); }
+  gl.bindBuffer(gl.ARRAY_BUFFER, pdB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pd);
+}
+/* etiqueta e cordão */
+const NS = 16, stB = buf(new Float32Array(NS * 13), gl.DYNAMIC_DRAW), vStr = vao([[0, stB, 3, 13, 0], [1, stB, 3, 13, 3], [2, stB, 3, 13, 6], [3, stB, 4, 13, 9]]);
+const mul = (A, B) => { const o = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o.push(A[j] * B[i*3] + A[j+3] * B[i*3+1] + A[j+6] * B[i*3+2]); return o; };
+const Rx = a => [1, 0, 0, 0, cos(a), sin(a), 0, -sin(a), cos(a)], Ry = a => [cos(a), 0, -sin(a), 0, 1, 0, sin(a), 0, cos(a)], Rz = a => [cos(a), sin(a), 0, -sin(a), cos(a), 0, 0, 0, 1];
+const inv = (M, v) => [M[0]*v[0]+M[1]*v[1]+M[2]*v[2], M[3]*v[0]+M[4]*v[1]+M[5]*v[2], M[6]*v[0]+M[7]*v[1]+M[8]*v[2]];
+function hang(t) {
+  const sw = (calm ? 0 : .05 * sin(t * 1.5)) + .5 * exp(-max(0, t - 7.3) * 1.3) * cos(max(0, t - 7.3) * 5);
+  const K = [.06, -.05, .47], A = -.95 + sw, h = add(K, [cos(A) * .44, sin(A) * .44, .22]), s = [];
+  for (let i = 0; i < NS; i++) { const k = i / (NS - 1), p = mix3(K, h, k); p[1] -= .05 * sin(PI * k); p[2] += .03; s.push(...p, 0, 0, 1, 1, .85, .82, G('.'), .07, 7.1, 0); }
+  gl.bindBuffer(gl.ARRAY_BUFFER, stB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array(s));
+  return {h, B: mul(Rz(-.30 + sw * 1.1), Rx(-.12))};
+}
+
+/* ───────── telas ───────── */
+let W = 0, H = 0, q = min(devicePixelRatio || 1, 2), F = [];
+function target(w, h, depth) {
+  const t = gl.createTexture(), f = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR);
+  for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  let r; if (depth) { r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, r); }
+  return {t, f, r, w, h};
+}
+function size() {
+  const w = max(2, round(cv.clientWidth * q)), h = max(2, round(cv.clientHeight * q)); if (w === W && h === H) return;
+  W = cv.width = w; H = cv.height = h; F.forEach(o => { gl.deleteTexture(o.t); gl.deleteFramebuffer(o.f); o.r && gl.deleteRenderbuffer(o.r); });
+  F = [target(W, H, true), target(max(1, W >> 2), max(1, H >> 2)), target(max(1, W >> 2), max(1, H >> 2))];
+}
+
+/* ───────── desenho ───────── */
+/* ev: segundos desde o toque. a carta fica na tela o bastante pra ser lida */
+const Td = 3.4 + max(2.8, PRESENTE.carta.length * .065), U0 = Td + .9;
+let now = 0, ev = 0, going = false, yaw = 0, vel = 0, pit = 0, zoom = 1, zt = 1, held = false, idle = 0;
+const vEmpty = gl.createVertexArray();
+function draw(t) {
+  size(); const tag = hang(t - .8);
+  const as = W / H, f = 1 / Math.tan(.25), into = ease((t - 2.5) / 2.2), pull = ease((t - 5.3) / 3.2), tb = t - .8, off = min(.26, 118 * q / H);
+  const solo = max(2.75 * f, 1.35 * f / as), near = max(5.2, 1.25 * f / as), far = max(2.52 * f / (1 - off), 2.12 * f / as);
+  const z = ease((zoom - 1) / 2.4), D = mix(mix(solo, near, into), far, pull) / zoom, cy = mix(mix(.90, 2.72, into), mix(.98, 2.3, z), pull);
+  const P = mix(mix(.30, .92, into), .40, pull) + pit, Y = yaw + mix(-.5, 0, ease((t - 1) / 7));
+  const c = cos(P), s = sin(P), a = cos(Y), b = sin(Y);
+  const R = [a, s * b, -c * b, 0, c, s, b, -s * a, c * a];
+  const oy = off * mix(.25, .92, pull);
+  const cam = {R, C:[0, cy, 0], D, T:t, X:0, V:0};
+  const on = (o, m = cam) => {
+    gl.useProgram(o.p); const U = o.U;
+    U.uT && gl.uniform1f(U.uT, m.T); U.uR && gl.uniformMatrix3fv(U.uR, false, m.R); U.uC && gl.uniform3fv(U.uC, m.C); U.uX && gl.uniform1f(U.uX, m.X); U.uV && gl.uniform1f(U.uV, m.V); U.uP && gl.uniform4f(U.uP, f / as, f, oy, 0);
+    U.uD && gl.uniform1f(U.uD, m.D); U.uPx && gl.uniform1f(U.uPx, H / 2); U.uNow && gl.uniform1f(U.uNow, now); U.uA && gl.uniform1i(U.uA, 0);
+    U.cD && gl.uniform3fv(U.cD, C.deep); U.cK && gl.uniform3fv(U.cK, C.core); U.cO && gl.uniform3fv(U.cO, C.out); U.cW && gl.uniform3fv(U.cW, C.rim); return U;
+  };
+  const full = (fb, w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h); gl.bindVertexArray(vEmpty); };
+  full(F[0].f, W, H); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clear(gl.DEPTH_BUFFER_BIT);
+  let U = on(pBg); gl.uniform3fv(U.cB, C.bg); gl.uniform1f(U.uAs, as); gl.uniform1f(U.uY, .5 + oy / 2 + .06); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  /* envelope e carta: posição de cada parte */
+  const parts = [], X = min(1, max(0, (ev - Td) / 1.5)), E = ev < Td + 1.6;
+  const De = max(1.86 * f / as, 2.5 * f), Dl = max(1.50 * f / as, 1.75 * f), up1 = ease((ev - 1.25) / 1.0), go = ease((ev - 2.15) / 1.1);
+  const ly = mix(mix(-.02, 1.95, up1), .30, go), lz = -mix(De, Dl, go), LW = 1.25, LH = .9375;
+  if (E) {
+    const w = calm ? 0 : 1, st = going ? 1 - ease(ev / .7) : 1, ry = (.10 * sin(now * .8) * w + .35 * sin(yaw)) * st, rx = (.05 * sin(now * 1.1 + 1) * w + pit * .5) * st, dy = .06 * sin(now * 1.3) * w - .55 * up1 - .75 * go;
+    const RE = mul(Rx(rx), Ry(ry));
+    const put = (g, L, h, sh, X2) => { const M = mul(RE, L), W = inv(M, [0, dy, 0]), H2 = inv(L, add(h, sh)); parts.push([g, {R:M, C:sub(sub(h, H2), W), D:De, T:99, X:X2, V:0}]); };
+    const I = Rz(0), O = [0, 0, 0], fl = ease((ev - .65) / .9) * PI * 1.05, br = ease((ev - .12) / .8), beat = 1;
+    put(eBack, I, O, O, X); put(eFront, I, O, O, X); put(eFlap, Rx(-fl), [0, EH, 0], O, X);
+    if (ev > 1.2) { const Q = Rz(.10 * sin(up1 * PI) - .02 * go); parts.push([eCarta, {R:Q, C:inv(Q, [0, -ly, 0]), D:-lz + .012 * (1 - go), T:99, X, V:0}]); }
+    if (br < 1) seal.forEach((g, i) => { const s = i ? 1 : -1; put(g, Rz(-s * br * .7), [0, -.15, 0], [s * br * .55, -br * br * .5, br * .3], max(0, br * 1.6 - .6)); });
+  }
+  gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+  const V = ease((t - 5.2) / 1.1);
+  if (t > -.8) { on(pRoseM); gl.bindVertexArray(vRoseM); gl.drawElementsInstanced(gl.TRIANGLES, ri.length, gl.UNSIGNED_SHORT, 0, t > 4.9 ? flores.length : 2); parts.push([eStem, cam], [eLeaf, {...cam, V}]); if (t > 4.9) parts.push([eBuq, {...cam, T:tb}]); if (tb > 7.1) { const M = mul(R, tag.B); parts.push([M[8] > 0 ? eTag : eTagV, {...cam, R:M, C:inv(tag.B, sub(cam.C, tag.h)), T:tb}]); } }
+  for (const [g, m] of parts) { on(pStatM, m); gl.bindVertexArray(g.vm); gl.drawArrays(gl.TRIANGLES, 0, g.nm); }
+  on(pPetM); gl.bindVertexArray(vPetM); gl.drawArraysInstanced(gl.TRIANGLES, 0, pm.length / 3, AMB + POOL);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.activeTexture(gl.TEXTURE0);
+  gl.depthMask(false); gl.bindTexture(gl.TEXTURE_2D, atlas);
+  for (const [g, m] of parts) { on(pStat, m); gl.bindVertexArray(g.v); gl.drawArrays(gl.POINTS, 0, g.n); }
+  if (ev > Td) { U = on(pRose); gl.uniform1f(U.uM, ev - Td); gl.uniform4f(U.uL, LW * 2, LH * 2, ly, lz); gl.bindVertexArray(vRose); for (let g = ev < Td + 3.6 ? 4 : 0; g >= 0; g--) { gl.uniform1f(U.uGh, g); gl.drawArraysInstanced(gl.POINTS, 0, nRose, g ? 2 : t > 4.9 ? flores.length : 2); } }
+  if (tb > 7.1) { on(pStat, {...cam, T:tb}); gl.bindVertexArray(vStr); gl.drawArrays(gl.POINTS, 0, NS); }
+  on(pPet); gl.bindVertexArray(vPet); gl.drawArraysInstanced(gl.POINTS, 0, pp.length / 3, AMB + POOL);
+  gl.depthMask(true); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+  const bw = F[1].w, bh = F[1].h;
+  U = on(pBlur);
+  const pass = (src, dst, x, y, k) => { full(dst.f, bw, bh); gl.bindTexture(gl.TEXTURE_2D, src.t); gl.uniform2f(U.uS, x / bw, y / bh); gl.uniform1f(U.uK, k); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+  pass(F[0], F[1], .5, 0, .2); pass(F[1], F[2], 0, 1, 0); pass(F[2], F[1], 1.6, 0, 0); pass(F[1], F[2], 0, 1.6, 0); pass(F[2], F[1], 2.6, 0, 0); pass(F[1], F[2], 0, 2.6, 0);
+  U = on(pOut); full(null, W, H); gl.bindTexture(gl.TEXTURE_2D, F[0].t); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, F[2].t); gl.uniform1i(U.uB, 1); gl.uniform1f(U.uG, mix(.68, .22, up1 * (1 - ease((ev - Td - .3) / 1.6)))); gl.uniform1f(U.uF, ease(now / .8)); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0);
+}
+
+/* ───────── dedo, rato, teclado ───────── */
+const pts = new Map(); let moved = 0, pinch = 0;
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); held = true; if (pts.size === 1) moved = 0; vel = 0; pinch = 0; });
+cv.addEventListener('pointermove', e => {
+  const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); moved += abs(dx) + abs(dy);
+  if (pts.size === 2) { const [a, b] = [...pts.values()], d = hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zt = min(3.4, max(1, zt * d / pinch)); pinch = d; moved = 99; return; }
+  vel = dx * .009; yaw += vel; pit = min(.75, max(-.42, pit + dy * .005)); idle = 0;
+});
+const up = e => { if (!pts.delete(e.pointerId)) return; pinch = 0; held = pts.size > 0; if (e.type === 'pointerup' && moved < 8) { if (!going) abrir(); else if (ev - U0 > 8) burst(); } };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', e => { e.preventDefault(); zt = min(3.4, max(1, zt * exp(-e.deltaY * .0015))); }, {passive:false});
+cv.addEventListener('keydown', e => { const k = {ArrowLeft:[-.2, 0], ArrowRight:[.2, 0], ArrowUp:[0, .15], ArrowDown:[0, -.15]}[e.key]; if (k) { yaw += k[0]; pit += k[1]; idle = 0; e.preventDefault(); } if (e.key === ' ' || e.key === 'Enter') { going ? burst() : abrir(); e.preventDefault(); } if (e.key === '+') zt = min(3.4, zt * 1.2); if (e.key === '-') zt = max(1, zt / 1.2); });
+function abrir() { if (going) return; going = true; ev = calm ? 60 : 0; yaw = vel = 0; openB.classList.remove('on'); $('lida').textContent = PRESENTE.carta; }
+openB.addEventListener('click', abrir);
+again.addEventListener('click', () => { going = false; ev = 0; yaw = vel = pit = 0; zoom = zt = 1; msg.classList.remove('on'); again.classList.remove('on'); openB.classList.add('on'); });
+
+let longe = false;
+/* gira devagar e quase para quando a etiqueta está de frente */
+function step(dt) {
+  now += dt; if (going) ev += dt; const t = ev - U0; idle += dt; zoom += (zt - zoom) * min(1, dt * 9);
+  if (!held) {
+    vel *= exp(-dt * 2.6); yaw += vel;
+    if (t > 9.8 && !calm) { const a = ((yaw + PI) % TAU + TAU) % TAU - PI; yaw += dt * .62 * ease((t - 9.8) / 2) * (1 - .8 * exp(-pow(a / .55, 2))); }
+    if (idle > 3) pit += -pit * min(1, dt * .8);
+  }
+  if (t > 8.8) msg.classList.add('on'); if (t > 10.6) again.classList.add('on');
+  const perto = zoom > 1.3; if (perto !== longe) { longe = perto; document.querySelector('main').style.opacity = perto ? 0 : 1; }
+  return t;
+}
+cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => location.reload());
+
+let last = 0, slow = 0, seen = 0;
+function loop(ms) {
+  const dt = min(.05, (ms - last) / 1000 || 0), raw = ms - last; last = ms;
+  if (!document.hidden) { draw(step(dt)); if (raw < 400 && ++seen > 20) { slow = slow * .95 + raw * .05; if (slow > 34 && q > 1) { q = max(1, q * .8); slow = 20; seen = 0; } } }
+  requestAnimationFrame(loop);
+}
+const begin = () => { drawAtlas(); buildCarta(); buildTag(); if (self.FILMAR) self.buque = {step, draw, burst, abrir, U0, Td, set: o => { if (o.yaw != null) yaw = o.yaw; if (o.zoom) zoom = zt = o.zoom; }, n: [nRose * flores.length, eBuq.n, eBuq.nm, eFront.n]}; else requestAnimationFrame(ms => { last = ms; loop(ms); }); };
+Promise.race([document.fonts.load('500 40px "DM Mono"', 'abc'), new Promise(r => setTimeout(r, 1800))]).then(begin, begin);
+}
+}
+</script>
+</body>
+</html>
