@@ -16,6 +16,7 @@ Tudo que se troca fica no objeto `PRESENTE`, no começo do script:
 | `assina` | Nome no fim da carta (pode ficar vazio) |
 | `etiqueta` | Texto da etiqueta do buquê |
 | `verso` | Texto curto atrás da etiqueta: uma data, um apelido |
+| `segredo` | Nome que aparece no coração do final escondido |
 | `mensagem` | Frase que aparece embaixo do buquê |
 | `petalas` | Texto que forma as pétalas e o envelope |
 | `cor` | `rosa`, `vermelha` ou `branca` |
@@ -24,6 +25,7 @@ Tudo que se troca fica no objeto `PRESENTE`, no começo do script:
 
 - Toque: abre a carta, continua depois da leitura e, no fim, solta pétalas
 - Arrastar: gira o buquê
+- Segurar o dedo no buquê: final escondido (os lírios se fecham e viram um coração)
 - Pinça ou roda do mouse: aproxima
 - Teclado: setas giram, `+` e `-` aproximam, Enter ou espaço vale como toque
 - `[ som ligado ]`: liga e desliga a caixinha de música
@@ -35,7 +37,7 @@ Tudo que se troca fica no objeto `PRESENTE`, no começo do script:
 3. Embaixo dos caracteres há uma malha escura, que esconde o que está atrás.
 4. As letras da carta voam até a posição delas na primeira flor.
 5. Um brilho leve é somado no final.
-6. A música é uma melodia própria de 16 compassos, tocada nota a nota pelo navegador, sem arquivo de áudio.
+6. A música é uma melodia própria, tocada nota a nota pelo navegador, sem arquivo de áudio. Depois de "continuar", ela é presa ao relógio da animação: a flor abre, os lírios brotam, o laço infla e a etiqueta cai em cima das notas. Se mudar um tempo na animação, mude também em `som.transforma`.
 7. A página roda a no máximo 60 quadros por segundo, cai pra 30 quando ninguém mexe e ajusta a resolução ao aparelho.
 
 Para testar quadro a quadro, defina `window.FILMAR = true` antes de a página carregar e use `buque.abrir()`, `buque.seguir()`, `buque.step(dt)` e `buque.draw(t)`.

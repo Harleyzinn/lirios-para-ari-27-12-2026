@@ -13,7 +13,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:italic 400 17px/1.5 "DM Mono",ui-monospace,Menlo,monospace;overflow:hidden;overscroll-behavior:none}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline-offset:-4px}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;cursor:grab;outline-offset:-4px}
 canvas:active{cursor:grabbing}
 .meio{position:fixed;left:50%;transform:translateX(-50%);color:var(--ink);font-size:16px;font-style:italic;white-space:nowrap}
 .meio.on{animation:sopro 2.6s 1s ease-in-out infinite}
@@ -24,6 +24,7 @@ canvas:active{cursor:grabbing}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
 main{transition:opacity .4s,visibility .4s;position:fixed;inset:auto 0 0;padding:0 20px 14px;display:grid;justify-items:center;text-align:center;pointer-events:none}
 #msg{margin:0;max-width:32ch;font-size:clamp(16px,4.3vw,20px);text-wrap:balance}
+main.some{opacity:0}
 main.longe,main.longe *{opacity:0!important;visibility:hidden!important}
 #dica{margin:2px 0 0;font-size:14px;color:var(--soft);opacity:0;transition:opacity .8s}
 #dica.on{opacity:1}
@@ -61,6 +62,7 @@ const PRESENTE = {
   etiqueta: 'pra Ari',
   verso:    '<3',              // atrás da etiqueta: uma data, um apelido...
   mensagem: 'Lírios para meu delírio',
+  segredo:  'Ari',             // aparece no coração quando ela segura o dedo no buquê
   petalas:  'ari<3',           // o texto que forma as pétalas
   cor:      'rosa'             // rosa | vermelha | branca
 };
@@ -185,9 +187,10 @@ vec3 rose(float th,float x,float b){
   return mix(B,F,smoothstep(0.,.55,b));
 }
 float ez(float t){t=clamp(t,0.,1.);return t*t*(3.-2.*t);}
+uniform float uCh;
 float open(float th,vec3 S){
   float g=floor(th),k=th<10.?.17*(1.-mod(g,2.))+.05*mod(g*2.+floor(S.y*3.),3.):.26,t=(uT-S.y)/(S.y<2.?3.1:2.5)-k;
-  return (ez(t)+.075*sin(clamp((t-.70)/.62,0.,1.)*PI))*(1.+.02*sin(uT*.9+S.y*3.+g))*(S.z>90.?.07:1.);
+  return (ez(t)+.075*sin(clamp((t-.70)/.62,0.,1.)*PI))*(1.+.02*sin(uT*.9+S.y*3.+g))*(S.z>90.?.07:1.)*mix(1.,.05,ez(uCh*1.35-.35*fract(S.y*2.9)));
 }
 vec3 balanco(vec3 U,vec3 S){return normalize(U+uVe.w*vec3(sin(uT*1.15+S.y*5.),0,cos(uT*.93+S.y*3.)));}
 /* a ponta do cabo sobe do chão levando o botão */
@@ -205,13 +208,14 @@ vec3 place(vec3 q,vec3 P,vec3 U,vec3 S){
   else{e=ez(t/1.05)+.08*sin(clamp((t-.75)/.7,0.,1.)*PI);float f=1.-ez(t/1.15);P-=U*f*.75;P.xz*=1.-.6*f;}
   float c=cos(S.z),s=sin(S.z);q.xz=mat2(c,-s,s,c)*q.xz;
   vec3 T=normalize(cross(U,vec3(0,.0001,1))),B=cross(T,U);
-  vec3 w=P+(T*q.x+U*q.y+B*q.z)*S.x*e;return S.y<2.?w:segura(w);
+  vec3 w=P+(T*q.x+U*q.y+B*q.z)*S.x*e*(1.-.9*ez(uSg*1.4));return S.y<2.?w:segura(w);
 }
 vec3 turn(vec3 q,vec3 U,vec3 S){U=balanco(U,S);float c=cos(S.z),s=sin(S.z);q.xz=mat2(c,-s,s,c)*q.xz;vec3 T=normalize(cross(U,vec3(0,.0001,1))),B=cross(T,U);return T*q.x+U*q.y+B*q.z;}
 `;
 const HEAD = `#version 300 es
 precision highp float;
 uniform float uT;uniform mat3 uR;uniform vec3 uC;uniform vec4 uP;uniform float uD,uPx;
+uniform float uSg;
 /* uVe: torção de inércia, vento em x e z, balanço das flores */
 uniform vec4 uVe;
 vec3 view(vec3 p){
@@ -242,7 +246,7 @@ const prog = (v, f, u) => {
 /* flores, letras */
 const pRose = prog(HEAD + ROSE + CELL + `
 layout(location=0) in vec3 a;layout(location=1) in vec3 iP;layout(location=2) in vec3 iU;layout(location=3) in vec3 iS;
-uniform vec3 cD,cK,cO,cW;uniform float uM,uGh;uniform vec4 uL;out vec3 vC;out float vA;flat out vec2 vG;
+uniform vec3 cD,cK,cO,cW;uniform float uM,uGh;uniform vec4 uL;uniform highp sampler2D uTg;uniform ivec3 uN;uniform vec2 uSz;out vec3 vC;out float vA;flat out vec2 vG;
 float hh(float n){return fract(sin(n*12.9898)*43758.5453);}
 void main(){
   float th=a.x,x=a.y,b=open(th,iS),s=abs(fract(th)-.5)*2.,sg=fract(th)>.5?-1.:1.;
@@ -269,8 +273,17 @@ void main(){
     vC=mix(vec3(1.,.62,.70)*(.35+.65*h3),c,smoothstep(.4,1.,m));vA=smoothstep(0.,.04,m)*mix(.7,1.,m)*(uGh>0.?1.-smoothstep(.72,.98,m):1.);
   }
   if(iS.z>90.&&th>=10.)vA=0.;
+  float tam=(th>=20.?.044:.058)*(iS.z>90.?.8:1.)*mix(iS.x,1.,.3);
+  if(uSg>0.){ /* cada letra tem um lugar no coração; as que sobram viram poeira */
+    int idx=int((uint(gl_VertexID+gl_InstanceID*uN.x)*7919u)%uint(uN.y));float h=hh(float(idx%9973)+3.3),m=ez(uSg*1.75-h*.75),w=sin(PI*m);
+    if(idx<uN.z){
+      vec4 g=texelFetch(uTg,ivec2(idx%64,idx/64),0);float pul=1.+.018*sin(uT*5.2);
+      v=mix(v,vec3(g.xy*uSz.x*(g.w>.5?1.:pul),uSz.y),m)+w*vec3(cos(h*41.)*1.1,sin(h*31.)*.6+.5,.9*h);
+      vC=mix(vC,g.w>.5?vec3(1.12,1.,1.):mix(cK,cW,g.w)*(.85+.25*sin(uT*2.6+g.x*5.+g.y*3.)),m);vA=mix(vA,1.,m);if(m>.5)vG=cell(g.z);tam=mix(tam,.108*uSz.x,m);
+    }else{v+=m*vec3(cos(h*57.)*2.2,sin(h*71.)*1.5+.9,h*2.);vA*=1.-smoothstep(.05,.75,m);}
+  }
   v*=1.-.03/-v.z;gl_Position=proj(v);
-  gl_PointSize=max(2.,(th>=20.?.044:.058)*(iS.z>90.?.8:1.)*mix(iS.x,1.,.3)*uP.y*uPx/-v.z);
+  gl_PointSize=max(2.,tam*uP.y*uPx/-v.z);
 }`, GLYPH);
 /* flores, fundo da pétala */
 const pRoseM = prog(HEAD + ROSE + `
@@ -291,9 +304,9 @@ layout(location=0) in vec3 a;layout(location=1) in vec3 n0;layout(location=2) in
 out vec3 vC;out float vA;flat out vec2 vG;
 void main(){float r=clamp((uT-g.z)/.6,0.,1.);r=r*r*(3.-2.*r);float h=fract(sin(dot(a.xy,vec2(12.9898,78.233)))*43758.5453),e=clamp(uX*1.7-h*.7,0.,1.);vec3 v=view(def(a+n0*(1.-r)*.35)),n=uR*n0;float f=e*2.6;v+=uDe.w>.5?vec3(v.x*(cos(f)*(1.-.4*e)-1.),e*e*(.4+1.5*h),v.x*sin(f)*.8):vec3(cos(h*90.),sin(h*57.)+.5,h)*e*e*1.6;if(dot(n,v)>0.)n=-n;
 float d=.5+.5*dot(n,normalize(L));vec3 k=c*(g.w>.5?.75+.45*sin(uT*2.+a.x*31.+a.y*17.):.30+.98*d*d);
-vC=k;vA=r*(1.-e)*(1.-smoothstep(.6,1.,uV));vG=cell(g.x);v*=1.-.022/-v.z;gl_Position=proj(v);gl_PointSize=max(2.,g.y*uP.y*uPx/-v.z);}`, GLYPH);
+vC=k*(1.-.84*uSg);vA=r*(1.-e)*(1.-smoothstep(.6,1.,uV));vG=cell(g.x);v*=1.-.022/-v.z;gl_Position=proj(v);gl_PointSize=max(2.,g.y*uP.y*uPx/-v.z);}`, GLYPH);
 const pStatM = prog(HEAD + DEF + `
-layout(location=0) in vec3 a;layout(location=1) in vec4 c;out vec4 vC;out vec2 vP;void main(){vC=c;vP=a.xy;gl_Position=proj(view(def(a)));}`,
+layout(location=0) in vec3 a;layout(location=1) in vec4 c;out vec4 vC;out vec2 vP;void main(){vC=vec4(c.rgb*(1.-.7*uSg),c.a);vP=a.xy;gl_Position=proj(view(def(a)));}`,
 `#version 300 es
 precision highp float;uniform float uT,uX,uV;in vec4 vC;in vec2 vP;out vec4 o;void main(){float h=fract(sin(dot(floor(vP*22.),vec2(12.9898,78.233)))*43758.5453);if(uT<vC.a+.35||uV>.8||h<uX*1.4)discard;o=vec4(vC.rgb,1);}`);
 /* pétalas soltas */
@@ -339,7 +352,7 @@ void main(){vec3 c=texture(uA,q).rgb,b=texture(uB,q).rgb;c=1.-(1.-c)*(1.-b*uG);f
 
 /* ───────── alfabeto ───────── */
 const PET = [...PRESENTE.petalas.replace(/\s+/g, '')];
-const chars = [...new Set([...Array.from({length: 95}, (_, i) => String.fromCharCode(32 + i)), ...PET, ...PRESENTE.carta, ...PRESENTE.assina, ...PRESENTE.etiqueta, ...PRESENTE.verso])].slice(0, 256), G = c => max(0, chars.indexOf(c));
+const chars = [...new Set([...Array.from({length: 95}, (_, i) => String.fromCharCode(32 + i)), ...PET, ...PRESENTE.carta, ...PRESENTE.assina, ...PRESENTE.etiqueta, ...PRESENTE.verso, ...PRESENTE.segredo])].slice(0, 256), G = c => max(0, chars.indexOf(c));
 const atlas = gl.createTexture();
 function drawAtlas() {
   const k = document.createElement('canvas'); k.width = k.height = 1024; const x = k.getContext('2d');
@@ -375,9 +388,29 @@ function buildCarta() {
   quad(-1.25, 1.25, -.9375, .9375, C.deep.map(v => v * .30), -9); eCarta = grupo();
   gl.bindBuffer(gl.ARRAY_BUFFER, cuB); gl.bufferData(gl.ARRAY_BUFFER, 52, gl.DYNAMIC_DRAW); vCur = vao([[0, cuB, 3, 13, 0], [1, cuB, 3, 13, 3], [2, cuB, 3, 13, 6], [3, cuB, 4, 13, 9]]);
 }
+/* segredo: um coração com o nome dentro, em quadradinhos de caractere */
+const alvoTex = gl.createTexture(); let nAlvos = 0;
+function buildSegredo() {
+  const cw = .050, rh = .074, S = 1.5, nome = PRESENTE.segredo.trim(), k = document.createElement('canvas'), x = k.getContext('2d', {willReadFrequently: true}), NC = 62, NR = 42;
+  k.width = NC * 8; k.height = NR * 12; x.fillStyle = '#000'; x.fillRect(0, 0, k.width, k.height); x.fillStyle = x.strokeStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  let f = 210; const fo = () => { x.font = `500 ${f}px "DM Mono",ui-monospace,Menlo,Consolas,monospace`; }; fo(); while (x.measureText(nome).width > k.width * .60 && f > 40) { f -= 6; fo(); }
+  x.lineWidth = f * .035; x.fillText(nome, k.width / 2, k.height * .455); x.strokeText(nome, k.width / 2, k.height * .455);
+  const px = x.getImageData(0, 0, k.width, k.height).data, cob = (i, j) => { if (i < 0 || j < 0 || i >= NC || j >= NR) return 0; let a = 0; for (let v = 1; v < 12; v += 3) for (let u = 1; u < 8; u += 2) a += px[((j * 12 + v) * k.width + i * 8 + u) * 4]; return a / (16 * 255); }, L = [];
+  let n = 0;
+  for (let j = 0; j < NR; j++) for (let i = 0; i < NC; i++) {
+    const X = (i + .5 - NC / 2) * cw, Y = (NR / 2 - j - .5) * rh, a = abs(X) / S, b = (Y + .12) / S, d = min(hypot(a - .48, b - .38) - .52, .8 * max(a - (b + 1.05) * .7, b - .45)), c = cob(i, j);
+    let perto = 0; for (let v = -1; v < 2; v++) for (let u = -2; u < 3; u++) perto = max(perto, cob(i + u, j + v));
+    if (c > .42) L.push([X, Y, G(c > .8 ? '@' : '#'), 1]);
+    else if (d < 0 && d > -.085) L.push([X, Y, G(PET[n++ % PET.length]), .42]);
+    else if (d < 0 && perto < .1 && (i * 7 + j * 5) % 3 === 0) L.push([X, Y, G('.'), .12]);
+  }
+  nAlvos = min(L.length, 4096); const d = new Float32Array(4096 * 4); L.slice(0, 4096).forEach((v, i) => d.set(v, i * 4));
+  gl.bindTexture(gl.TEXTURE_2D, alvoTex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 64, 64, 0, gl.RGBA, gl.FLOAT, d);
+  for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
+}
 /* etiqueta: caixinha +----+ com o texto datilografado; o verso fica em branco */
 function buildTag() {
-  const tx = [...PRESENTE.etiqueta], n = tx.length, cols = n + 6, w = min(.098, 1.62 / cols), h = w * 1.22, sz = w / .56, Z = [0, 0, 1], T = 7.45, X = c => (c - 1.4) * w;
+  const tx = [...PRESENTE.etiqueta], n = tx.length, cols = n + 6, w = min(.098, 1.62 / cols), h = w * 1.22, sz = w / .56, Z = [0, 0, 1], T = TG - .15, X = c => (c - 1.4) * w;
   for (const front of [true, false]) {
     for (let c = 0; c < cols; c++) for (const y of [-2, 2]) dot([X(c), y * h, 0], Z, CREME, G(c && c < cols - 1 ? '-' : '+'), sz, T + c * .02);
     for (const c of [0, cols - 1]) for (const y of [-1, 0, 1]) dot([X(c), y * h, 0], Z, CREME, G('|'), sz, T + c * .02);
@@ -405,8 +438,8 @@ const vao = list => { const v = gl.createVertexArray(); gl.bindVertexArray(v); f
 const flores = [{p:[0,2.24,.02], u:[0,.80,.62], s:.98, d:1.55, r:1.045}, {p:[.44,2.08,.10], u:[.60,1,.22], s:.60, d:1.7, r:100}];
 for (let i = 0; i < 5; i++) { /* giro 50+ = lírio branco */
   const a = i * TAU / 5 + .74, k = (1 - cos(a)) / 2, t = 1.0 - .36 * k, q = .68 - .16 * k;
-  flores.push({p:[sin(a)*q, 1.72 + .30 * k, cos(a)*q], u:[sin(a)*sin(t), cos(t), cos(a)*sin(t)], s:1.12 - .12 * k, d:5.35 + i * .19, r:(i % 2 || i === 4 ? 0 : 50.27) + i * 1.3 + .52}); }
-for (const [i, a] of [.12, 2.1, 3.4, 4.75].entries()) { const t = .62; flores.push({p:[sin(a)*.80, 2.02, cos(a)*.80], u:[sin(a)*sin(t), cos(t), cos(a)*sin(t)], s:.52 + .05 * (i % 2), d:6.2 + i * .13, r:100 + i}); }
+  flores.push({p:[sin(a)*q, 1.72 + .30 * k, cos(a)*q], u:[sin(a)*sin(t), cos(t), cos(a)*sin(t)], s:1.12 - .12 * k, d:5.5 + i * .34, r:(i % 2 || i === 4 ? 0 : 50.27) + i * 1.3 + .52}); }
+for (const [i, a] of [.12, 2.1, 3.4, 4.75].entries()) { const t = .62; flores.push({p:[sin(a)*.80, 2.02, cos(a)*.80], u:[sin(a)*sin(t), cos(t), cos(a)*sin(t)], s:.52 + .05 * (i % 2), d:6.5 + i * .17, r:100 + i}); }
 const iBuf = buf(new Float32Array(flores.flatMap(r => [...r.p, ...nor(r.u), r.s, r.d, r.r])));
 
 const rp = []; let gi = 0; const let1 = () => G(PET[gi++ % PET.length]);
@@ -568,8 +601,8 @@ function size() {
 
 /* ───────── desenho ───────── */
 /* ev: segundos desde o toque. a carta espera em Th até ela tocar de novo; em Td se desfaz; em U0 começa a flor */
-const Th = max(3.7, ESC + NL * PASSO + .55), Td = Th + .42, U0 = Td + .9, TG = 7.6;
-let now = 0, ev = 0, going = false, seguiu = false, soltas = -1, yaw = 0, vel = 0, pit = 0, zoom = 1, zt = 1, held = false, idle = 0;
+const Th = max(3.7, ESC + NL * PASSO + .55), Td = Th + .42, U0 = Td + .9, TG = 8.18;
+let now = 0, ev = 0, going = false, seguiu = false, soltas = -1, segC = 0, segS = 0, segI = 0, desde = 0, dedo = false, yaw = 0, vel = 0, pit = 0, zoom = 1, zt = 1, held = false, idle = 0;
 const vEmpty = gl.createVertexArray();
 /* ângulo da câmera: chega de lado na flor e dá uma volta inteira enquanto o buquê se monta */
 const rumo = t => mix(-1.15, 0, ease((t + .3) / 4.6)) - (calm ? 0 : TAU * ease((t - 5.0) / 3.5));
@@ -591,7 +624,8 @@ function draw(t) {
   cena = {R, C:cam.C, D};
   const on = (o, m = cam) => {
     gl.useProgram(o.p); const U = o.U;
-    U.uT && gl.uniform1f(U.uT, m.T); U.uR && gl.uniformMatrix3fv(U.uR, false, m.R); U.uC && gl.uniform3fv(U.uC, m.C); U.uX && gl.uniform1f(U.uX, m.X); U.uV && gl.uniform1f(U.uV, m.V); U.uP && gl.uniform4f(U.uP, f / as, f, oy, 0); U.uVe && gl.uniform4f(U.uVe, ...(m.B || [0, 0, 0, 0])); U.uDe && gl.uniform4f(U.uDe, ...(m.F || [0, 1, 0, 0]));
+    U.uT && gl.uniform1f(U.uT, m.T); U.uR && gl.uniformMatrix3fv(U.uR, false, m.R); U.uC && gl.uniform3fv(U.uC, m.C); U.uX && gl.uniform1f(U.uX, m.X); U.uV && gl.uniform1f(U.uV, m.V); U.uP && gl.uniform4f(U.uP, f / as, f, oy, 0); U.uSg && gl.uniform1f(U.uSg, segS); U.uCh && gl.uniform1f(U.uCh, ease(segC)); if (U.uTg) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, alvoTex); gl.uniform1i(U.uTg, 2); gl.activeTexture(gl.TEXTURE0); gl.uniform3i(U.uN, nRose, nRose * flores.length, nAlvos); gl.uniform2f(U.uSz, (D - 2.7) / D * min(1, D * .5 / f * min(as, .8) / .98), -(D - 2.7)); }
+    U.uVe && gl.uniform4f(U.uVe, ...(m.B || [0, 0, 0, 0])); U.uDe && gl.uniform4f(U.uDe, ...(m.F || [0, 1, 0, 0]));
     U.uD && gl.uniform1f(U.uD, m.D); U.uPx && gl.uniform1f(U.uPx, H / 2); U.uNow && gl.uniform1f(U.uNow, now); U.uA && gl.uniform1i(U.uA, 0);
     U.cD && gl.uniform3fv(U.cD, C.deep); U.cK && gl.uniform3fv(U.cK, C.core); U.cO && gl.uniform3fv(U.cO, C.out); U.cW && gl.uniform3fv(U.cW, C.rim); return U;
   };
@@ -640,7 +674,9 @@ function draw(t) {
   U = on(pOut); full(null, W, H); gl.bindTexture(gl.TEXTURE_2D, F[0].t); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, F[2].t); gl.uniform1i(U.uB, 1); gl.uniform1f(U.uG, mix(.68, .22, up1 * (1 - ease((ev - Td - .3) / 1.6)))); gl.uniform1f(U.uF, ease((now - acende) / .8) * (1 - ease(some / .4))); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0);
 }
 
-/* ───────── caixinha de música: melodia própria, tocada pelo navegador ───────── */
+/* ───────── caixinha de música: melodia própria, tocada pelo navegador ─────────
+   um compasso = 6 tempos de P = 2,04 s. a cena é presa ao relógio da animação: contando do toque em "continuar",
+   0,92 cabo cresce · 2,96 botão abre · 5,00 flor aberta · 7,04 um lírio por tempo · 9,08 laço · 10,10 etiqueta · 11,12 frase */
 const som = (() => {
   const P = .34, F = [53, 60, 65, 69], Dm = [50, 57, 62, 65], Bb = [46, 53, 58, 62], Cm = [48, 55, 60, 64], Am = [45, 52, 57, 60], Bm = [46, 53, 58, 61], C7 = [48, 55, 58, 64];
   /* cada compasso: acorde e notas da melodia como [tempo, nota] */
@@ -652,50 +688,95 @@ const som = (() => {
   function mesa(ac) {
     const geral = ac.createGain(), eco = ac.createConvolver(), molhado = ac.createGain(), n = ac.sampleRate * 2.4 | 0, b = ac.createBuffer(2, n, ac.sampleRate);
     for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * pow(1 - i / n, 3.2); }
-    eco.buffer = b; molhado.gain.value = .30; geral.gain.value = .5; geral.connect(ac.destination); geral.connect(eco); eco.connect(molhado); molhado.connect(ac.destination); return geral;
+    eco.buffer = b; molhado.gain.value = .30; const teto = ac.createDynamicsCompressor(); teto.threshold.value = -9; teto.knee.value = 6; teto.ratio.value = 14; teto.attack.value = .002; teto.release.value = .18; teto.connect(ac.destination);
+    geral.connect(teto); geral.connect(eco); eco.connect(molhado); molhado.connect(teto);
+    const ruido = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), r = ruido.getChannelData(0); for (let i = 0; i < r.length; i++) r[i] = Math.random() * 2 - 1;
+    const faixa = v => { const g = ac.createGain(); g.gain.value = v; g.connect(geral); return g; };
+    return {ac, geral, ruido, fundo: faixa(.5), cena: faixa(.58), efeitos: faixa(.62), escrita: faixa(.8)};
   }
-  function nota(ac, dest, m, t, vol) {
+  function nota(ac, dest, m, t, vol, dur = 1) {
     const f = 440 * pow(2, (m - 69) / 12);
     for (const [k, a, d] of [[1, 1, 1.7], [2, .22, .9], [3.01, .09, .45], [5.4, .05, .09]]) {
-      const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f * k; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * a, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(dest); o.start(t); o.stop(t + d + .02);
+      const o = ac.createOscillator(), g = ac.createGain(), D = d * dur; o.frequency.value = f * k; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * a, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + D); o.connect(g); g.connect(dest); o.start(t); o.stop(t + D + .02);
     }
   }
-  /* i-ésimo compasso; os dois primeiros são só o acompanhamento */
-  function compasso(ac, dest, i, t) {
-    const [ac4, mel] = COMPASSOS[(i + 14) % 16]; [0, 1, 2, 3, 2, 1].forEach((k, j) => nota(ac, dest, ac4[k] + 12, t + j * P, j ? .10 : .16));
-    if (i > 1) for (const [j, m] of mel) nota(ac, dest, m, t + j * P + .006, j ? .26 : .32);
+  /* chiado de papel: ruído filtrado que varre de f0 a f1 */
+  function papel(M, dest, t, dur, f0, f1, vol, q = .9) {
+    const ac = M.ac, s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = M.ruido; b.type = 'bandpass'; b.Q.value = q;
+    b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * .3); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    s.connect(b); b.connect(g); g.connect(dest); s.start(t, Math.random() * (1.95 - min(1.9, dur))); s.stop(t + dur + .02);
   }
-  let ac, geral, timer, prox = 0, i = 0, quer = true; const bt = $('som');
+  const acompanha = (M, dest, ac4, t, v = 1) => [0, 1, 2, 3, 2, 1].forEach((k, j) => nota(M.ac, dest, ac4[k] + 12, t + j * P, (j ? .10 : .16) * v));
+  /* i-ésimo compasso da música; sem melodia enquanto ela lê a carta */
+  function compasso(M, dest, i, t, melodia) { const [ac4, mel] = COMPASSOS[i % 16]; acompanha(M, dest, ac4, t); if (melodia) for (const [j, m] of mel) nota(M.ac, dest, m, t + j * P + .006, j ? .26 : .32); }
+  /* do toque no envelope até a carta escrita */
+  function abertura(M, t) {
+    const E = M.efeitos, n = (m, d, v, l) => nota(M.ac, E, m, t + d, v, l);
+    n(65, .02, .12, .4); n(89, .42, .20, .6); n(93, .47, .18, .6); n(96, .52, .16, .8); papel(M, E, t + .40, .16, 3200, 900, .16, .7);
+    papel(M, E, t + .78, .42, 900, 2600, .20); papel(M, E, t + 1.28, .75, 700, 2100, .15); papel(M, E, t + 2.10, .8, 1600, 600, .07);
+    for (let i = 0, u = -1; i < letras.length; i++) { const d = ESC + i * PASSO + .12; if (d - u < .058) continue; u = d; papel(M, M.escrita, t + d, .028, 2600 + 900 * Math.random(), 1500, .30 + .12 * Math.random(), 2.2); }
+  }
+  /* a transformação inteira, nota por nota */
+  function transforma(M, t) {
+    const D = M.cena, E = M.efeitos, n = (m, d, v, l) => nota(M.ac, D, m, t + d, v, l), B = k => .92 + k * 6 * P;
+    papel(M, E, t + .10, .34, 500, 1100, .10); papel(M, E, t + .42, 2.1, 500, 3400, .13, .6);
+    [89, 88, 84, 81, 79, 77].forEach((m, i) => n(m, .42 + i * .075, .12 + .01 * i, .5));
+    [53, 60, 65, 69, 72, 77, 72, 77, 81, 84, 81, 84].forEach((m, i) => n(m + (i ? 0 : 12), B(0) + i * P / 2, i ? .10 + .010 * i : .24));
+    [[58, 0, .22], [65, 1, .12], [70, 2, .13], [60, 3, .22], [67, 4, .14], [72, 5, .15], [86, 0, .24], [84, 2, .20], [88, 3, .28], [91, 5, .24]].forEach(([m, j, v]) => n(m, B(1) + j * P, v));
+    for (const [m, v] of [[53, .26], [60, .18], [65, .20], [72, .20], [77, .24], [81, .26], [89, .30]]) n(m, B(2), v, 1.4);
+    [[84, 2, .20], [81, 3, .18], [84, 4, .20], [86, 5, .20]].forEach(([m, j, v]) => n(m, B(2) + j * P, v)); [96, 93, 98, 101].forEach((m, i) => n(m, B(2) + .10 + i * .17, .07, .6));
+    [[46, 0], [53, 1], [58, 2], [48, 3], [55, 4], [60, 5]].forEach(([m, j]) => n(m + 12, B(3) + j * P, .15)); [77, 79, 81, 84, 86, 88].forEach((m, j) => { n(m, B(3) + j * P, .26 + .012 * j); n(m + 12, B(3) + j * P + .01, .06, .5); });
+    for (let i = 0; i < 7; i++) papel(M, E, t + B(3) + .25 + i * .19 + .05 * Math.random(), .10, 1400 + 900 * Math.random(), 2600, .09, 1.2);
+    for (const [m, v] of [[53, .26], [60, .18], [65, .20], [72, .20], [77, .24], [81, .26], [89, .30]]) n(m, B(4), v, 1.4); papel(M, E, t + B(4) - .10, .30, 1200, 3000, .12);
+    n(84, B(4) + 3 * P, .26); n(89, B(4) + 3 * P + .13, .24); n(81, B(4) + 5 * P, .16);
+  }
+  let M, timer, prox = 0, i = 0, melodia = false, quer = true; const bt = $('som');
   try { quer = localStorage.getItem('som') !== 'nao'; } catch {}
   const rotulo = () => { bt.textContent = quer ? '[ som ligado ]' : '[ som desligado ]'; bt.setAttribute('aria-pressed', quer); };
+  let ac = null; const agora = () => ac.currentTime + .02, viva = () => M && ac.state === 'running';
   const acorda = () => { if (ac && quer && !document.hidden && ac.state !== 'running') ac.resume().catch(() => {}); };
-  const agenda = () => { if (!ac || ac.state !== 'running') return; if (prox < ac.currentTime) prox = ac.currentTime + .08; while (prox < ac.currentTime + 1.2) { compasso(ac, geral, i++, prox); prox += 6 * P; } };
-  function tocar() { if (!quer || timer) return; const AC = self.AudioContext || self.webkitAudioContext; if (!AC) return; try { ac = ac || new AC(); geral = mesa(ac); acorda(); i = 0; prox = 0; timer = setInterval(agenda, 200); } catch { ac = null; } }
-  function parar() { clearInterval(timer); timer = 0; if (geral) { const g = geral; g.gain.cancelScheduledValues(ac.currentTime); g.gain.setTargetAtTime(0, ac.currentTime, .15); setTimeout(() => g.disconnect(), 1200); geral = null; } }
-  function crescer() { if (geral) geral.gain.setTargetAtTime(.95, ac.currentTime, 1.6); }
-  bt.addEventListener('click', () => { quer = !quer; try { localStorage.setItem('som', quer ? 'sim' : 'nao'); } catch {} rotulo(); if (quer) { tocar(); if (seguiu) crescer(); } else parar(); });
+  const agenda = () => { if (!viva()) return; if (prox < ac.currentTime) prox = ac.currentTime + .08; while (prox < ac.currentTime + .9) { compasso(M, melodia ? M.cena : M.fundo, i++, prox, melodia); prox += 6 * P; } };
+  function tocar(inicio) {
+    if (!quer || timer) return; const AC = self.AudioContext || self.webkitAudioContext; if (!AC) return;
+    try { ac = ac || new AC(); M = mesa(ac); acorda(); i = 0; melodia = !inicio && seguiu; prox = ac.currentTime + (inicio ? 1.35 : .1); if (inicio && !calm) abertura(M, agora()); timer = setInterval(agenda, 120); } catch { M = null; }
+  }
+  const apaga = (g, d) => { g.gain.cancelScheduledValues(ac.currentTime); g.gain.setTargetAtTime(0, ac.currentTime, d); };
+  function parar() { clearInterval(timer); timer = 0; if (M) { const g = M.geral; apaga(g, .15); setTimeout(() => g.disconnect(), 1200); M = null; } }
+  /* começa a cena: o fundo some e a música passa a seguir a animação */
+  function crescer() { if (!M) return; apaga(M.fundo, .12); apaga(M.escrita, .01); melodia = true; i = 0; const t = agora() - min(.12, ac.outputLatency || 0); if (calm) { prox = t + .1; return; } transforma(M, t); prox = t + .92 + 5 * 6 * P; }
+  const toca = (m, v, l, d = 0) => { if (viva()) nota(ac, M.efeitos, m, agora() + d, v, l); };
+  const ESCALA = [84, 86, 89, 91, 93, 96];
+  bt.addEventListener('click', () => { quer = !quer; try { localStorage.setItem('som', quer ? 'sim' : 'nao'); } catch {} rotulo(); if (quer) tocar(false); else parar(); });
   for (const e of ['touchend', 'click', 'keydown']) addEventListener(e, acorda, {passive: true});
   document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend().catch(() => {}); else acorda(); });
-  rotulo(); return {tocar, parar, crescer, mesa, compasso, P};
+  rotulo();
+  return {tocar, parar, crescer, mesa, compasso, abertura, transforma, P,
+    calaEscrita() { if (M) apaga(M.escrita, .01); },
+    plim() { const m = ESCALA[floor(Math.random() * 6)]; toca(m, .20, .7); toca(m + 5, .09, .5, .07); },
+    sobe(k) { toca([65, 69, 72, 77, 81, 84][k] || 84, .16, .6); },
+    segredo() { [77, 81, 84, 89, 93, 96, 101].forEach((m, k) => toca(m, .15, .9, k * .085)); for (const m of [53, 60, 65, 72, 77, 81, 84]) toca(m, .20, 1.7, .95); if (viva()) papel(M, M.efeitos, agora(), 1.3, 600, 3600, .13, .6); },
+    volta() { [89, 84, 81, 77].forEach((m, k) => toca(m, .12, .7, k * .11)); }};
 })();
 
 /* ───────── dedo, rato, teclado ───────── */
 const pts = new Map(); let moved = 0, pinch = 0;
-cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); held = true; if (pts.size === 1) moved = 0; vel = 0; pinch = 0; });
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); held = true; dedo = pts.size === 1; desde = now; if (pts.size === 1) moved = 0; vel = 0; pinch = 0; });
 cv.addEventListener('pointermove', e => {
-  const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); moved += abs(dx) + abs(dy);
+  const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); moved += abs(dx) + abs(dy); if (moved > 14) dedo = false;
   if (pts.size === 2) { const [a, b] = [...pts.values()], d = hypot(a[0] - b[0], a[1] - b[1]); idle = 0; if (pinch) zt = min(3.4, max(1, zt * d / pinch)); pinch = d; moved = 99; return; }
   vel = dx * .009; yaw += vel; pit = min(.75, max(-.42, pit + dy * .005)); idle = 0;
 });
-const up = e => { if (!pts.delete(e.pointerId)) return; pinch = 0; held = pts.size > 0; if (e.type === 'pointerup' && moved < 8) { if (cena) { const f = 1 / Math.tan(.25), z = cena.D - 1.6, a = cv.clientWidth / cv.clientHeight; toque = [(e.clientX / cv.clientWidth * 2 - 1) * z * a / f, (1 - e.clientY / cv.clientHeight * 2) * z / f - .3]; } avancar(); } };
+const up = e => { if (!pts.delete(e.pointerId)) return; const longo = now - desde > .45 && ev - U0 > 9.8; dedo = false; pinch = 0; held = pts.size > 0; if (e.type === 'pointerup' && moved < 8 && !longo) { if (cena) { const f = 1 / Math.tan(.25), z = cena.D - 1.6, a = cv.clientWidth / cv.clientHeight; toque = [(e.clientX / cv.clientWidth * 2 - 1) * z * a / f, (1 - e.clientY / cv.clientHeight * 2) * z / f - .3]; } avancar(); } };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') dedo = false; });
 cv.addEventListener('wheel', e => { e.preventDefault(); idle = 0; zt = min(3.4, max(1, zt * exp(-e.deltaY * .0015))); }, {passive:false});
-cv.addEventListener('keydown', e => { const k = {ArrowLeft:[-.2, 0], ArrowRight:[.2, 0], ArrowUp:[0, .15], ArrowDown:[0, -.15]}[e.key]; if (k) { yaw += k[0]; pit += k[1]; idle = 0; e.preventDefault(); } if (e.key === ' ' || e.key === 'Enter') { avancar(); e.preventDefault(); } if (e.key === '+') zt = min(3.4, zt * 1.2); if (e.key === '-') zt = max(1, zt / 1.2); });
-function avancar() { if (!going) abrir(); else if (!seguiu) { if (ev >= Th) seguir(); else if (ev > 3.2) ev = Th; } else if (ev - U0 > 9) { burst(); const [x, y] = toque; faisca(9, [x, y, -cena.D + 1.6], {forca: 2.2, sobe: 1.4, cor: C.out, tam: .15, txt: ['<3']}); } }
+cv.addEventListener('keydown', e => { const k = {ArrowLeft:[-.2, 0], ArrowRight:[.2, 0], ArrowUp:[0, .15], ArrowDown:[0, -.15]}[e.key]; if (k) { yaw += k[0]; pit += k[1]; idle = 0; e.preventDefault(); } if (e.key === ' ' || e.key === 'Enter') { if (!e.repeat) { avancar(); dedo = true; desde = now; } e.preventDefault(); } if (e.key === '+') zt = min(3.4, zt * 1.2); if (e.key === '-') zt = max(1, zt / 1.2); });
+function avancar() { if (!going) abrir(); else if (!seguiu) { if (ev >= Th) seguir(); else if (ev > 3.2) { ev = Th; som.calaEscrita(); } } else if (ev - U0 > 9.8) { burst(); som.plim(); const [x, y] = toque; faisca(9, [x, y, -cena.D + 1.6], {forca: 2.2, sobe: 1.4, cor: C.out, tam: .15, txt: ['<3']}); } }
 let toque = [0, 1];
 function abrir(semMovimento) {
   if (going) return; calm = semMovimento === true; document.body.classList.toggle('parado', calm); calmaB.classList.remove('on'); going = true; seguiu = false; ev = calm ? Th : 0; yaw = vel = 0; openB.classList.remove('on'); $('som').classList.add('on');
-  $('lida').textContent = PRESENTE.carta + (PRESENTE.assina ? '. ' + PRESENTE.assina : ''); if (document.activeElement === openB || document.activeElement === calmaB) cv.focus({preventScroll: true}); som.tocar();
+  $('lida').textContent = PRESENTE.carta + (PRESENTE.assina ? '. ' + PRESENTE.assina : ''); if (document.activeElement === openB || document.activeElement === calmaB) cv.focus({preventScroll: true}); som.tocar(true);
 }
 function seguir() {
   if (seguiu) return; seguiu = true; if (calm) ev = 60; next.classList.remove('on'); if (document.activeElement === next) cv.focus({preventScroll: true});
@@ -704,11 +785,11 @@ function seguir() {
 openB.addEventListener('click', () => abrir()); calmaB.addEventListener('click', () => abrir(true)); next.addEventListener('click', seguir);
 again.addEventListener('click', () => { if (!some) some = .001; });
 function recomecar() {
-  some = 0; acende = now; tagA = tagV = giro = giroV = 0; going = seguiu = false; ev = 0; yaw = vel = pit = 0; zoom = zt = 1; for (const e of [msg, again, dica, next]) e.classList.remove('on'); openB.classList.add('on'); calmaB.classList.toggle('on', pedeCalma); calm = false; document.body.classList.remove('parado'); som.parar();
+  some = 0; acende = now; segC = segS = segI = 0; dedo = false; espera = 0; dica2 = false; casa.classList.remove('some'); dica.textContent = '( gira e chega bem perto das pétalas )'; tagA = tagV = giro = giroV = 0; going = seguiu = false; ev = 0; yaw = vel = pit = 0; zoom = zt = 1; for (const e of [msg, again, dica, next]) e.classList.remove('on'); openB.classList.add('on'); calmaB.classList.toggle('on', pedeCalma); calm = false; document.body.classList.remove('parado'); som.parar();
   $('lida').textContent = ''; cv.setAttribute('aria-label', 'Um envelope fechado com um selo de coração, feito de letras'); if (document.activeElement === again) cv.focus({preventScroll: true});
 }
 
-let longe = false, chegou = false, marca = 0, ultimo = null;
+let longe = false, chegou = false, marca = 0, ultimo = null, espera = 0, dica2 = false, achou = false;
 /* gira devagar e quase para quando a etiqueta está de frente */
 function step(dt) {
   now += dt; if (going) ev += dt;
@@ -720,21 +801,31 @@ function step(dt) {
     const passou = x => antes < x && ev >= x, naTela = p => { const v = sub(p, cena.C), R = cena.R; return [R[0]*v[0]+R[3]*v[1]+R[6]*v[2], R[1]*v[0]+R[4]*v[1]+R[7]*v[2], R[2]*v[0]+R[5]*v[1]+R[8]*v[2] - cena.D]; };
     if (passou(.42)) faisca(22, [0, cena.dy - .12, -cena.De + .4], {forca: 3.0, sobe: 1.2, cor: C.out, tam: .15, txt: ['<3', '<3', '*'], raio: .25});
     if (passou(U0 + 3.7)) { faisca(46, naTela(add(flores[0].p, flores[0].u, .75)), {forca: 1.5, sobe: 1.1, cor: [1, .74, .36], tam: .075, txt: ['.', '*', '+', '.'], raio: .15}); }
-    if (passou(U0 + 7.85)) faisca(20, naTela([0, 0, .5]), {forca: 1.7, sobe: .5, cor: C.rim, tam: .09, txt: ['*', '+', '.'], raio: .15});
+    if (passou(U0 + 7.78)) faisca(20, naTela([0, 0, .5]), {forca: 1.7, sobe: .5, cor: C.rim, tam: .09, txt: ['*', '+', '.'], raio: .15});
     if (passou(U0 + .8 + TG - .2)) { tagA = 1.25; tagV = 0; }
   } zoom += (zt - zoom) * min(1, dt * 9);
   if (!held) {
     vel *= exp(-dt * 2.6); yaw += vel;
-    if (t > 10 && !calm) { const a = ((yaw + PI) % TAU + TAU) % TAU - PI; yaw += dt * .62 * ease((t - 10) / 2) * (1 - .8 * exp(-pow(a / .55, 2))); }
+    if (t > 10.6 && !calm) { const a = ((yaw + PI) % TAU + TAU) % TAU - PI; yaw += dt * .62 * ease((t - 10.6) / 2) * (1 - .8 * exp(-pow(a / .55, 2))); }
     if (idle > 3) pit += -pit * min(1, dt * .8);
   }
+  /* segredo: segurar o dedo fecha os lírios; cheio, as letras viram o coração por uns segundos */
+  const pode = t > 10.4 && zoom < 1.25, c0 = segC;
+  if (pode && dedo && now - desde > .3 || segI) segC = min(1, segC + dt / 1.02); else segC = max(0, segC - dt / 1.3);
+  if (!segI && segC > c0 && floor(segC * 6) > floor(c0 * 6) && segC < 1) som.sobe(floor(segC * 6));
+  if (segC >= 1 && !segI) { segI = now; achou = true; som.segredo(); try { navigator.vibrate?.(20); } catch {} }
+  const fica = segI && (now - segI < 6.8 || dedo); segS = fica ? min(1, segS + dt / 1.7) : max(0, segS - dt / 1.5); if (segI && !fica && segS <= 0) { segI = 0; som.volta(); }
+  casa.classList.toggle('some', segS > .05);
   /* inércia: o buquê torce e a etiqueta balança atrás do giro */
   const dir = yaw + rumo(t), w = calm || ultimo === null || dt <= 0 ? 0 : max(-6, min(6, (dir - ultimo) / dt)); ultimo = dir;
   for (let n = max(1, Math.ceil(dt / .012)), h = dt / n, i = 0; i < n; i++) {
     giroV += (-70 * (giro + max(-.11, min(.11, w * .026))) - 7 * giroV) * h; giro += giroV * h;
     tagV += (-34 * (tagA + max(-.6, min(.6, w * .16)) - (calm ? 0 : .045 * sin(now * 1.5))) - 2.6 * tagV) * h; tagA += tagV * h;
   }
-  if (t > 9.2) msg.classList.add('on'); if (t > 11) again.classList.add('on'); if (zoom > 1.6) chegou = true; dica.classList.toggle('on', t > 12 && !chegou);
+  if (t > 9.8) msg.classList.add('on'); if (t > 11.6) again.classList.add('on'); if (zoom > 1.6) chegou = true; 
+  /* a dica muda: primeiro chegar perto, depois segurar o dedo */
+  if (t > 12.6) espera += dt; if (chegou && !dica2 && espera > 4 && zoom < 1.25 || espera > 26 && !dica2) { dica2 = true; dica.textContent = '( agora segura o dedo no buquê )'; }
+  dica.classList.toggle('on', t > 12.6 && !achou && (dica2 || !chegou) && segC < .05);
   const perto = zoom > 1.3; if (perto !== longe) { longe = perto; casa.classList.toggle('longe', perto); }
   return t;
 }
@@ -744,14 +835,14 @@ cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventLis
 let last = 0, media = 17, vistos = 0, lento = false, fino = false;
 function loop(ms) {
   requestAnimationFrame(loop);
-  const raw = ms - last, quieto = idle > 25 && ev - U0 > 12 && now > soltas;
+  const raw = ms - last, quieto = idle > 25 && ev - U0 > 13 && now > soltas && !segC;
   if (raw < (quieto ? 30 : 14)) return;
   last = ms; if (document.hidden) return;
   draw(step(min(.12, raw / 1000)));
   if (!quieto && raw < 400 && ++vistos > 20) { media = media * .95 + raw * .05; if (media > 37) { /* 33 = 30 quadros por segundo, normal na economia de bateria */ if (q > base) lento = true; else base = max(1, base * .8); media = 18; vistos = 0; } }
   fino = !lento && media < 24 && (going && !seguiu || zoom > (fino ? 1.2 : 1.35)); q = fino ? min(DPR, 3) : base;
 }
-const begin = () => { drawAtlas(); buildCarta(); buildTag(); if (self.FILMAR) self.buque = {step, draw, burst, abrir, seguir, som, U0, Td, Th, q: v => { q = v; }, set: o => { if (o.yaw != null) yaw = o.yaw; if (o.zoom) zoom = zt = o.zoom; }, n: [nRose * flores.length, ePapel.n, eMato.n, eLaco.n]}; else requestAnimationFrame(ms => { last = ms; requestAnimationFrame(loop); }); };
+const begin = () => { drawAtlas(); buildCarta(); buildTag(); buildSegredo(); if (self.FILMAR) self.buque = {step, draw, burst, abrir, seguir, som, U0, Td, Th, q: v => { q = v; }, seg: v => { dedo = v; desde = now - 1; }, set: o => { if (o.yaw != null) yaw = o.yaw; if (o.zoom) zoom = zt = o.zoom; }, n: [nRose * flores.length, ePapel.n, eMato.n, eLaco.n]}; else requestAnimationFrame(ms => { last = ms; requestAnimationFrame(loop); }); };
 Promise.race([document.fonts.load('500 40px "DM Mono"', 'abc'), new Promise(r => setTimeout(r, 1800))]).then(begin, begin);
 }
 }
